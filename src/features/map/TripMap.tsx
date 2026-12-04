@@ -108,7 +108,6 @@ import {
   clearLiveSharingStopNotice,
   getLiveSharingStopNotice,
   getNativePublishingTags,
-  isNativePublishingReady,
   requestNativePublishingRetry,
   subscribeLiveSharingStopped,
   subscribeNativePublishingTags,
@@ -160,16 +159,10 @@ import {
 } from "./focusCoordinate";
 import { circlePolygon } from "./circlePolygon";
 import { useTripPath } from "./useTripPath";
-import {
-  evaluateBreadcrumbSample,
-  SAMPLER_CONFIGS,
-  type BreadcrumbSamplerState,
-  type GeoFix,
-} from "../../lib/breadcrumbSampler";
-import { useSamplerMode } from "../../lib/samplerMode";
 import { distanceMeters } from "../../lib/geoUtils";
 import { createBrowserFixGate } from "./browserFixGate";
-import { pushRecentFix, type RecentFix } from "../../lib/pendingFixesBuffer";
+import { fixFromBrowserPosition, fixFromNative, type Fix } from "./publishing/fix";
+import { useLocationPublisher } from "./publishing/useLocationPublisher";
 import { useFixOverlayEnabled } from "../../lib/fixOverlayToggle";
 import { useFixOverlay } from "./useFixOverlay";
 import { useCloakingZones } from "./useCloakingZones";
@@ -263,7 +256,6 @@ function pickLatestCheckpointCenter(
   }
   return best ? [best.lon as number, best.lat as number] : null;
 }
-const MIN_LOCATION_PUBLISH_INTERVAL_MS = 15_000;
 // Debug-only: while the GPS Fix Overlay is on, poll a fresh fix this often so the
 // sampler sees a dense stream (~5m apart at walking pace). This surfaces the
 // "rejected" (red) fixes that the native 50m distanceFilter would otherwise eat
@@ -1291,8 +1283,6 @@ function ConvexCheckpointSheet({
 // Main component
 // ---------------------------------------------------------------------------
 
-type LastSentLocation = { lat: number; lon: number; sentAt: number } | null;
-
 // Names which watcher (if any) currently owns GPS. `live-pill` is the only
 // background-allowed reason. `map-foreground` is the foreground browser
 // fallback that must be torn down on visibilitychange→hidden.
@@ -1386,13 +1376,7 @@ export default function TripMap({
   const handledGpsKillDeadlineRef = useRef<number | null>(null);
   const lastGpsFixLogAtRef = useRef<number>(0);
   const lastHandledFixAtRef = useRef<number | null>(null);
-  const lastSamplerRejectionLogAtRef = useRef<number>(0);
-  const suppressedSamplerRejectionsRef = useRef(0);
-  const currentLocationPublishIdRef = useRef(0);
-  const liveTrailPublishIdRef = useRef(0);
   const isLocationSharingRef = useRef(role === "traveler" && getLiveSharingEnabled());
-  const publishingTagsRef = useRef<{ tripId: string; publishingEpoch: number } | null>(null);
-  const lastPublishingEpochRef = useRef<number | null>(null);
   const liveTrailEnabledRef = useRef(false);
   const liveTrailCanRecordRef = useRef(false);
   const liveTrailPermissionLoggedRef = useRef(false);
@@ -1402,17 +1386,11 @@ export default function TripMap({
   const [locationStale, setLocationStale] = useState(false);
   const [gpsKillStatus, setGpsKillStatus] = useState<GpsKillStatus>("stopping");
   const [gpsKillSecondsRemaining, setGpsKillSecondsRemaining] = useState(0);
-  const lastSentLocationRef = useRef<LastSentLocation>(null);
-  const breadcrumbSamplerStateRef = useRef<BreadcrumbSamplerState>({});
-  const samplerMode = useSamplerMode();
-  const samplerModeRef = useRef(samplerMode);
-  const recentFixesRef = useRef<RecentFix[]>([]);
-  const [recentFixes, setRecentFixes] = useState<RecentFix[]>([]);
   const fixOverlayEnabled = useFixOverlayEnabled();
   const fixOverlayEnabledRef = useRef(fixOverlayEnabled);
   // The raw latest valid fix, written by every handled and every gate-rejected browser fix.
   // livePosition (state) is the displayed position and can be behind it while LIVE is off.
-  const livePositionRef = useRef<{ lat: number; lon: number; accuracy?: number } | null>(null);
+  const livePositionRef = useRef<Fix | null>(null);
   const coordinatePickModeRef = useRef<CoordinatePickMode | null>(null);
   const mapServiceUnavailableRef = useRef(false);
   const mapCooldownTriggeredRef = useRef(false);
@@ -1443,7 +1421,7 @@ export default function TripMap({
   const finaleReplayStartedRef = useRef(false);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cloakingPinsRef = useRef<CloakingPin[]>([]);
-  // False until the zones query has returned: unknown is not "no zones", so both publish functions hold.
+  // False until the zones query has returned: unknown is not "no zones", so the publisher holds.
   const cloakZonesKnownRef = useRef(false);
   const insideCloakingZoneRef = useRef(false);
   const enteredCloakAtRef = useRef<number | null>(null);
@@ -1529,7 +1507,12 @@ export default function TripMap({
   const [isAppActive, setIsAppActive] = useState(
     typeof document === "undefined" || document.visibilityState !== "hidden",
   );
-  const [livePosition, setLivePosition] = useState<{ lat: number; lon: number; accuracy?: number } | null>(null);
+  const [displayedFix, setDisplayedFix] = useState<Fix | null>(null);
+  // Position only: what the map and sheets read, without the publishing fields.
+  const livePosition = useMemo(
+    () => (displayedFix ? { lat: displayedFix.lat, lon: displayedFix.lon, accuracy: displayedFix.accuracy } : null),
+    [displayedFix],
+  );
   const [coordinatePickMode, setCoordinatePickMode] = useState<CoordinatePickMode | null>(null);
   // Live center of the map while the crosshair picker is active. Updated on
   // map "move" events so the helper banner reflects the candidate coordinate.
@@ -1646,13 +1629,9 @@ export default function TripMap({
   const mapCooldownUntil = mapCooldownState.until;
   const isMapServiceUnavailable = mapCooldownUntil !== null || !mapStyleUrl;
 
-  // trip-audit-ok: JS publisher names the shared trip from the bridge's tags
-  const updateTravelerLocation = useMutation(tripcastApi.travelerLocations.updateTravelerLocation);
   const stopTravelerLocationSharing = useMutation(
     tripcastApi.travelerLocations.stopTravelerLocationSharing,
   );
-  // trip-audit-ok: JS publisher names the shared trip from the bridge's tags
-  const recordLiveTrailSample = useMutation(tripcastApi.liveTrail.travelerRecordLiveTrailSample);
   const setTripLifecycle = useTripMutation(tripcastApi.trips.setLifecycle);
   const reopenTrip = useTripMutation(tripcastApi.endTrip.travelerReopenTrip);
   const movementPrefs = useTripQuery(
@@ -1790,6 +1769,29 @@ export default function TripMap({
     tripcastApi.liveTrail.getLatestLiveTrailSample,
     cacheAuthorized ? (role === "traveler" ? publisherTripArgs : { token }) : "skip",
   );
+  // Reads only the pins ref, so it is stable.
+  const isInsideCloakingZone = useCallback(
+    (lat: number, lon: number) =>
+      cloakingPinsRef.current.some(
+        (pin) => distanceMeters({ lat, lon }, { lat: pin.lat, lon: pin.lon }) <= pin.radiusMeters,
+      ),
+    [],
+  );
+
+  const publisher = useLocationPublisher({
+    token,
+    role,
+    trailStatus: travelerLiveTrailStatus,
+    liveTrailEnabled,
+    latestSample: latestLiveTrailSample,
+    isLocationSharingRef,
+    liveTrailEnabledRef,
+    liveTrailCanRecordRef,
+    isAppActiveRef,
+    isHeld: () => !cloakZonesKnownRef.current,
+    isInsideCloakingZone,
+    insideCloakingZoneRef,
+  });
   const liveTrailCache = useMemo(() => getLiveTrailCache(token, role, tripCacheKey), [token, role, tripCacheKey]);
   const [cachedLiveTrailEntry, setCachedLiveTrail] = useState<{ store: typeof liveTrailCache; snapshot: LiveTrailCacheSnapshot }>(() =>
     ({ store: liveTrailCache, snapshot: liveTrailCache.snapshot() }),
@@ -1970,7 +1972,7 @@ export default function TripMap({
   );
 
   useCloakingZones(mapInstance, cloakingPinsForMap, handleCloakingPinClick);
-  useFixOverlay(mapInstance, recentFixes, fixOverlayEnabled);
+  useFixOverlay(mapInstance, publisher.recentFixes, fixOverlayEnabled);
 
   useEffect(() => {
     logMapEvent("map:trip-path:gating", {
@@ -3715,32 +3717,13 @@ export default function TripMap({
     if (role === "traveler") setLiveSharingEnabled(isLocationSharing);
   }, [isLocationSharing, role]);
 
-  // The JS publisher sends the tags LivePublishingBridge configures: the shared current trip (never the viewed trip),
-  // or its last known identity while the trip state loads or fails; none while multi-trip is off. They are applied
-  // when the bridge publishes them, not at the next render, so no fix goes out under stale tags. A new epoch (a switch
-  // here, on another device or while closed) stops the publisher in the same step; the bridge turns the preference off.
-  useEffect(() => {
-    const apply = () => {
-      const next = role === "traveler" ? getNativePublishingTags() : null;
-      const previousEpoch = lastPublishingEpochRef.current;
-      if (next && previousEpoch !== null && previousEpoch !== next.publishingEpoch) {
-        isLocationSharingRef.current = false;
-        lastSentLocationRef.current = null;
-      }
-      if (next) lastPublishingEpochRef.current = next.publishingEpoch;
-      publishingTagsRef.current = next ? { tripId: next.tripId, publishingEpoch: next.publishingEpoch } : null;
-    };
-    apply();
-    return subscribeNativePublishingTags(apply);
-  }, [role]);
-
   useEffect(() => {
     if (role !== "traveler" || snoozedUntil === null || !isAppActive) return;
     const resumeIfExpired = () => {
       if (Date.now() < snoozedUntil) return;
       // With multi-trip on, a trip change clears the stored snooze: never resume a session it ended. Untagged, the
       // snooze resumes at expiry as before multi-trip.
-      if (publishingTagsRef.current !== null && readLiveSnooze() === null) {
+      if (publisher.tagsRef.current !== null && readLiveSnooze() === null) {
         setSnoozedUntil(null);
         return;
       }
@@ -3784,29 +3767,7 @@ export default function TripMap({
   useEffect(() => {
     liveTrailEnabledRef.current = liveTrailEnabled;
     liveTrailCanRecordRef.current = liveTrailEnabled;
-    if (!travelerLiveTrailStatus || latestLiveTrailSample === undefined) return;
-    if (latestLiveTrailSample) {
-      breadcrumbSamplerStateRef.current = {
-        ...breadcrumbSamplerStateRef.current,
-        lastEmitted: {
-          lat: latestLiveTrailSample.lat,
-          lon: latestLiveTrailSample.lon,
-          sampledAt: latestLiveTrailSample.sampledAt,
-          // Note: bearing is lost on refresh since the backend doesn't store it,
-          // which is acceptable; the next segment will re-establish it.
-        },
-      };
-    } else {
-      breadcrumbSamplerStateRef.current = {};
-    }
-  }, [latestLiveTrailSample, liveTrailEnabled, travelerLiveTrailStatus]);
-
-  useEffect(() => {
-    if (samplerModeRef.current !== samplerMode) {
-      samplerModeRef.current = samplerMode;
-      breadcrumbSamplerStateRef.current = {};
-    }
-  }, [samplerMode]);
+  }, [liveTrailEnabled]);
 
   useEffect(() => {
     if (nativeMysteryRevision === undefined || !isAdaptiveLocationAvailable()) return;
@@ -4079,13 +4040,12 @@ export default function TripMap({
     });
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const accuracy = pos.coords.accuracy ?? undefined;
-        const next = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy };
+        const next = fixFromBrowserPosition(pos, "launch-probe", publisher.tagsRef.current);
         livePositionRef.current = next;
         lastLocationFixAtRef.current = Date.now();
-        setLivePosition(next);
+        setDisplayedFix(next);
         log.logGps("gps:launch-probe:ack", {
-          hasAccuracy: typeof accuracy === "number",
+          hasAccuracy: typeof next.accuracy === "number",
         });
       },
       (error) => {
@@ -4095,6 +4055,8 @@ export default function TripMap({
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60_000 },
     );
+  // publisher.tagsRef is a stable ref; this probe runs once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [log, role]);
 
   // One-shot launch centering: live GPS → most recent pin → no-op (stays at
@@ -4131,15 +4093,6 @@ export default function TripMap({
   gpsSuppressedRef.current = gpsSuppressed;
   const browserWatcherEnabled =
     !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable());
-
-  // Reads only the pins ref, so it is stable.
-  const isInsideCloakingZone = useCallback(
-    (lat: number, lon: number) =>
-      cloakingPinsRef.current.some(
-        (pin) => distanceMeters({ lat, lon }, { lat: pin.lat, lon: pin.lon }) <= pin.radiusMeters,
-      ),
-    [],
-  );
 
   // Track location for Travelers. On a native (Capacitor) build, use the
   // background-capable watcher when "Live" is ON; otherwise fall back to
@@ -4209,29 +4162,24 @@ export default function TripMap({
       return false;
     };
 
-    const handleFix = (
-      lat: number,
-      lon: number,
-      accuracy?: number,
-      speed?: number,
-      source: "native-watch" | "browser-watch" | "stale-probe" | "overlay-probe" = "browser-watch",
-      sampledAt?: number,
-    ) => {
+    const handleFix = (fix: Fix) => {
       if (gpsSuppressedRef.current) return;
-      const fixAt = sampledAt ?? Date.now();
+      const { lat, lon, accuracy, speed, source } = fix;
+      // Delivery time: these clocks measure the watcher, not the position.
+      const receivedAt = Date.now();
       const callbackGapMs =
-        lastHandledFixAtRef.current === null ? null : fixAt - lastHandledFixAtRef.current;
-      lastHandledFixAtRef.current = fixAt;
-      lastLocationFixAtRef.current = fixAt;
+        lastHandledFixAtRef.current === null ? null : receivedAt - lastHandledFixAtRef.current;
+      lastHandledFixAtRef.current = receivedAt;
+      lastLocationFixAtRef.current = receivedAt;
       setLocationStale(false);
       // Debounced "who is delivering fixes" log so the user can correlate
       // background GPS usage with the watcher that produced it. Throttled to
       // once per 30s to keep the debug overlay legible. No coords or accuracy
       // by design — those are guarded by the privacy assertion in
       // TripMap.location.test.tsx; speed is a magnitude only.
-      const fixLogElapsed = fixAt - lastGpsFixLogAtRef.current;
+      const fixLogElapsed = receivedAt - lastGpsFixLogAtRef.current;
       if (fixLogElapsed >= 30_000) {
-        lastGpsFixLogAtRef.current = fixAt;
+        lastGpsFixLogAtRef.current = receivedAt;
         const owner = gpsOwnerRef.current;
         log.logGps("gps:fix:handled", {
           source,
@@ -4247,23 +4195,13 @@ export default function TripMap({
         liveTrailPermissionLoggedRef.current = true;
         log.logGps("gps:permission:result", { result: "granted" });
       }
-      const nextPosition = { lat, lon, accuracy };
-      livePositionRef.current = nextPosition;
-      setLivePosition(nextPosition);
+      livePositionRef.current = fix;
+      setDisplayedFix(fix);
 
       // Cloaking zone suppression: no publishing while inside a zone.
       if (applyCloakingZone(lat, lon)) return;
 
-      if (
-        isLocationSharingRef.current &&
-        !(isAdaptiveNativeTrackingActive() && isNativePublishingReady())
-      ) {
-        publishTravelerLocation(nextPosition, accuracy);
-        if (liveTrailEnabledRef.current && liveTrailCanRecordRef.current) {
-          publishLiveTrailSample(nextPosition, accuracy, false, fixAt);
-        }
-      }
-
+      publisher.handleFix(fix);
     };
 
     const handleError = (error: unknown) => {
@@ -4309,7 +4247,7 @@ export default function TripMap({
       });
       gpsOwnerRef.current = { kind: "native", reason: "live-pill", startedAt: Date.now() };
       const stop = startNativeLocationWatch(
-        (fix) => handleFix(fix.lat, fix.lon, fix.accuracy, fix.speed, "native-watch", fix.at),
+        (fix) => handleFix(fixFromNative(fix, publisher.tagsRef.current)),
         handleError,
         adaptiveGpsEnabled,
         fixOverlayEnabled,
@@ -4351,10 +4289,11 @@ export default function TripMap({
             const rawLat = pos.coords.latitude;
             const rawLon = pos.coords.longitude;
             const rawAccuracy = pos.coords.accuracy ?? undefined;
+            const rawFix = fixFromBrowserPosition(pos, "browser-watch", publisher.tagsRef.current);
             // Every valid fix, shown or not, updates the raw latest position and the zone membership.
             const insideBefore = insideCloakingZoneRef.current;
             if (!gpsSuppressedRef.current) {
-              livePositionRef.current = { lat: rawLat, lon: rawLon, accuracy: rawAccuracy };
+              livePositionRef.current = rawFix;
               applyCloakingZone(rawLat, rawLon);
             }
             // A zone crossing changes what the map shows, so that fix is shown too.
@@ -4370,13 +4309,7 @@ export default function TripMap({
             hasAccuracy: typeof pos.coords.accuracy === "number",
             hasSpeed: typeof pos.coords.speed === "number" && pos.coords.speed >= 0,
           });
-          handleFix(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            pos.coords.accuracy ?? undefined,
-            typeof pos.coords.speed === "number" && pos.coords.speed >= 0 ? pos.coords.speed : undefined,
-            "browser-watch",
-          );
+          handleFix(fixFromBrowserPosition(pos, "browser-watch", publisher.tagsRef.current));
         },
         handleError,
         { enableHighAccuracy: true },
@@ -4423,13 +4356,7 @@ export default function TripMap({
               staleForMs,
               hasAccuracy: typeof pos.coords.accuracy === "number",
             });
-            handleFix(
-              pos.coords.latitude,
-              pos.coords.longitude,
-              pos.coords.accuracy ?? undefined,
-              undefined,
-              "stale-probe",
-            );
+            handleFix(fixFromBrowserPosition(pos, "stale-probe", publisher.tagsRef.current));
           },
           (error) => {
             setLocationStale(true);
@@ -4462,16 +4389,7 @@ export default function TripMap({
       }
       if (isAdaptiveNativeTrackingActive()) return;
       navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          handleFix(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            pos.coords.accuracy ?? undefined,
-            typeof pos.coords.speed === "number" && pos.coords.speed >= 0
-              ? pos.coords.speed
-              : undefined,
-            "overlay-probe",
-          ),
+        (pos) => handleFix(fixFromBrowserPosition(pos, "overlay-probe", publisher.tagsRef.current)),
         (error) => {
           log.error("gps:overlay-probe:failure", "error", {
             code: error.code,
@@ -4489,7 +4407,7 @@ export default function TripMap({
       clearInterval(staleInterval);
       clearInterval(fixOverlayDebugInterval);
     };
-  // publish* only uses refs plus stable mutation inputs. We depend on
+  // publisher.handleFix only uses refs plus stable mutation inputs. We depend on
   // `browserWatcherEnabled` (derived below) rather than `isAppActive` so
   // visibility changes do NOT tear down the native watcher while LIVE is on
   // — Travelers backgrounding with LIVE on must keep streaming fixes to
@@ -4760,8 +4678,10 @@ export default function TripMap({
     setIsReplayDateSheetOpen(false);
     if (dataReset) {
       clearReplayResume(token);
-      breadcrumbSamplerStateRef.current = {};
+      publisher.resetSampler();
     }
+  // publisher.resetSampler only touches a ref.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveTrailCache, tripDataResetNonce, stopFollowing, token, viewingTripId]);
 
   // After a view change (armed above, so this runs after it in the same commit): fit the new trip's located pins once,
@@ -4790,160 +4710,12 @@ export default function TripMap({
     });
   }, [mapInstance, rawCheckpoints, viewingTripId]);
 
-  function publishTravelerLocation(
-    position: { lat: number; lon: number },
-    accuracy?: number,
-  ) {
-    // Held fixes are dropped, before the throttle state, so the first fix after the zones load publishes.
-    if (!cloakZonesKnownRef.current) return;
-    const last = lastSentLocationRef.current;
-    const now = Date.now();
-    const elapsed = last ? now - last.sentAt : Number.POSITIVE_INFINITY;
-    const moved = !last ||
-      Math.abs(position.lat - last.lat) > 0.0001 ||
-      Math.abs(position.lon - last.lon) > 0.0001;
-    if (last && elapsed < MIN_LOCATION_PUBLISH_INTERVAL_MS) return;
-    if (last && !moved && elapsed < 30_000) return;
-
-    lastSentLocationRef.current = {
-      lat: position.lat,
-      lon: position.lon,
-      sentAt: now,
-    };
-    const publishId = ++currentLocationPublishIdRef.current;
-    const startedAt = performance.now();
-    log.logGps("gps:current-location:publish:attempt", {
-      publishId,
-      hasAccuracy: typeof accuracy === "number",
-      elapsedSincePreviousMs: Number.isFinite(elapsed) ? elapsed : null,
-      moved,
-      isAppActive: isAppActiveRef.current,
-    });
-    const tags = publishingTagsRef.current;
-    void updateTravelerLocation({
-      token,
-      lat: position.lat,
-      lon: position.lon,
-      accuracy,
-      ...(tags ? { tripId: tags.tripId, publishingEpoch: tags.publishingEpoch } : {}),
-    })
-      .then(() => {
-        // The result is always null; the server may have dropped the fix (stale epoch, untagged after a switch).
-        // That is "not published", never retried or reported as an error.
-        log.logGps("gps:current-location:publish:ack", {
-          publishId,
-          latencyMs: Math.round(performance.now() - startedAt),
-        });
-      })
-      .catch((error) => {
-        log.error("gps:current-location:publish:failure", "error", {
-          publishId,
-          latencyMs: Math.round(performance.now() - startedAt),
-          errorType: error instanceof Error ? error.name : typeof error,
-        });
-      });
-  }
-
-  function publishLiveTrailSample(
-    position: { lat: number; lon: number },
-    accuracy?: number,
-    force = false,
-    sampledAt = Date.now(),
-  ) {
-    if (!cloakZonesKnownRef.current) return;
-    const fix: GeoFix = { ...position, accuracy, sampledAt };
-    const mode = samplerModeRef.current;
-    const { shouldEmit, reason, nextState } =
-      evaluateBreadcrumbSample(breadcrumbSamplerStateRef.current, fix, SAMPLER_CONFIGS[mode], force);
-
-    breadcrumbSamplerStateRef.current = nextState;
-
-    recentFixesRef.current = pushRecentFix(
-      recentFixesRef.current,
-      {
-        lat: position.lat,
-        lon: position.lon,
-        sampledAt: fix.sampledAt,
-        outcome: shouldEmit ? "emitted" : "rejected",
-      },
-      fix.sampledAt,
-    );
-    setRecentFixes(recentFixesRef.current);
-
-    if (!shouldEmit) {
-      suppressedSamplerRejectionsRef.current += 1;
-      if (fix.sampledAt - lastSamplerRejectionLogAtRef.current >= 30_000) {
-        log.logGps("gps:live-trail:sampler:rejected", {
-          mode,
-          reason,
-          rejectedSinceLastLog: suppressedSamplerRejectionsRef.current,
-          force,
-        });
-        lastSamplerRejectionLogAtRef.current = fix.sampledAt;
-        suppressedSamplerRejectionsRef.current = 0;
-      }
-      return;
-    }
-
-    log.logGps("gps:live-trail:sampler:emitted", { mode, reason, force });
-
-    if (reason === "turn" && nextState.lastEmitted?.bearing !== undefined) {
-      log.logGps("gps:live-trail:sampler:turn", {
-        bearing: Math.round(nextState.lastEmitted.bearing),
-      });
-    }
-
-    const publishId = ++liveTrailPublishIdRef.current;
-    const startedAt = performance.now();
-    log.logGps("gps:live-trail:publish:attempt", {
-      publishId,
-      mode,
-      reason,
-      hasAccuracy: typeof accuracy === "number",
-      isAppActive: isAppActiveRef.current,
-    });
-    const trailTags = publishingTagsRef.current;
-    void recordLiveTrailSample({
-      token,
-      lat: position.lat,
-      lon: position.lon,
-      accuracy,
-      sampledAt: fix.sampledAt,
-      ...(trailTags ? { tripId: trailTags.tripId, publishingEpoch: trailTags.publishingEpoch } : {}),
-    })
-      .then(() => {
-        log.logGps("gps:live-trail:publish:ack", {
-          publishId,
-          latencyMs: Math.round(performance.now() - startedAt),
-        });
-      })
-      .catch((error) => {
-        log.error("gps:live-trail:publish:failure", "error", {
-          publishId,
-          latencyMs: Math.round(performance.now() - startedAt),
-          errorType: error instanceof Error ? error.name : typeof error,
-        });
-      });
-  }
-
   function stopLocationSharing(pendingSamples: "discard" | "preserve" = "discard") {
     clearLiveSnooze();
     setSnoozedUntil(null);
-    // Symmetric to the start-side forced emit: capture a closing breadcrumb at
-    // the current position before tearing down sampler state, so the trail's
-    // tail reflects where the user actually stopped sharing.
-    // Never while inside a cloaking zone, nor for a position inside one: the flag only follows
-    // watcher fixes, so it misses the launch probe and pins that arrived after the last fix.
-    if (
-      !insideCloakingZoneRef.current &&
-      liveTrailEnabledRef.current &&
-      liveTrailCanRecordRef.current &&
-      livePosition &&
-      !isInsideCloakingZone(livePosition.lat, livePosition.lon) &&
-      !(isAdaptiveNativeTrackingActive() && isNativePublishingReady())
-    ) {
-      publishLiveTrailSample(livePosition, livePosition.accuracy, true);
-    }
+    // Symmetric to the start-side forced emit: a closing breadcrumb at the shown
+    // position, so the trail's tail reflects where the user actually stopped sharing.
+    publisher.stop(displayedFix);
     isLocationSharingRef.current = false;
     nativeOffReconciledRef.current = true;
     setLiveSharingEnabled(false);
@@ -4960,8 +4732,6 @@ export default function TripMap({
       routeRecordRef.current = null;
       setRouteRecord(null);
     }
-    lastSentLocationRef.current = null;
-    breadcrumbSamplerStateRef.current = {};
     stopFollowing();
     stopTravelerLocationSharing({ token }).catch(() => {});
   }
@@ -4984,12 +4754,10 @@ export default function TripMap({
     nativeOffReconciledRef.current = false;
     setLiveSharingEnabled(true);
     // The raw latest fix, not the displayed one: with LIVE off the display can be behind it.
-    const resumePosition = livePositionRef.current ?? livePosition;
-    if (resumePosition && !isInsideCloakingZone(resumePosition.lat, resumePosition.lon)) {
-      publishTravelerLocation(resumePosition, resumePosition.accuracy);
-      if (liveTrailEnabledRef.current && liveTrailCanRecordRef.current) {
-        publishLiveTrailSample(resumePosition, resumePosition.accuracy, true);
-      }
+    const resumePosition = livePositionRef.current ?? displayedFix;
+    if (resumePosition) {
+      if (trigger === "manual") publisher.start(resumePosition);
+      else publisher.resume(resumePosition);
     }
     log.logGps("gps:live:resumed", { trigger });
   }
