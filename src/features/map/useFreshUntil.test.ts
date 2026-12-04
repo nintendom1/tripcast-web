@@ -5,6 +5,7 @@ import { useFreshUntil } from "./useFreshUntil";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 60 * 60 * 1000;
+const GRACE = 2 * 60 * 1000;
 
 type Location = Parameters<typeof useFreshUntil>[0];
 
@@ -29,35 +30,46 @@ describe("useFreshUntil", () => {
   });
 
   it("is hidden after freshUntil, and not before", () => {
-    const { result } = renderFresh({ freshUntil: NOW + 1000 });
+    const location = { freshUntil: NOW + HOUR };
+    const { result, rerender } = renderFresh(location);
 
-    advance(1000);
+    advance(HOUR);
+    rerender({ ...location });
     expect(result.current).toBe(false);
     advance(1);
     expect(result.current).toBe(true);
   });
 
-  it("is hidden at once when freshUntil has already passed", () => {
-    const { result } = renderFresh({ freshUntil: NOW - 1 });
+  it("on a fast clock, shows each newly received value for the grace period", () => {
+    const { result, rerender } = renderFresh({ freshUntil: NOW - HOUR });
 
+    expect(result.current).toBe(false);
+    advance(GRACE);
+    rerender({ freshUntil: NOW - HOUR });
+    expect(result.current).toBe(false);
+    advance(1);
+    expect(result.current).toBe(true);
+
+    rerender({ freshUntil: NOW - HOUR + 15_000 });
+    expect(result.current).toBe(false);
+    advance(GRACE + 1);
     expect(result.current).toBe(true);
   });
 
-  it("shows again when a later result has a new freshUntil", () => {
-    const { result, rerender } = renderFresh({ freshUntil: NOW + 1000 });
-    advance(1001);
+  it("does not restart the grace when the same value returns after an absent location", () => {
+    const { result, rerender } = renderFresh({ freshUntil: NOW - HOUR });
+    advance(GRACE + 1);
 
-    rerender({ freshUntil: NOW + 5000 });
-    expect(result.current).toBe(false);
-    advance(4000);
+    rerender(undefined);
+    rerender({ freshUntil: NOW - HOUR });
     expect(result.current).toBe(true);
   });
 
   it("follows freshUntil rather than parkedAt when both are present", () => {
-    const { result } = renderFresh({ freshUntil: NOW + 1000, parkedAt: NOW - 13 * HOUR });
+    const { result } = renderFresh({ freshUntil: NOW + HOUR, parkedAt: NOW - 13 * HOUR });
 
     expect(result.current).toBe(false);
-    advance(1001);
+    advance(HOUR + 1);
     expect(result.current).toBe(true);
   });
 
