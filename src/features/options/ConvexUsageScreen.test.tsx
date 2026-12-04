@@ -108,9 +108,9 @@ describe("ConvexUsageScreen", () => {
     try {
       const { container, unmount } = renderScreen("traveler");
 
-      // 200,000 uploads at 5,100 B instead of 4,500 B.
+      // 200,000 uploads at 5,200 B instead of 4,500 B.
       const estimate = container.querySelector<HTMLElement>("[data-usage-estimate]");
-      expect(within(estimate!).getByText("102%")).toBeInTheDocument();
+      expect(within(estimate!).getByText("104%")).toBeInTheDocument();
       unmount();
     } finally {
       setNativePublishingTagsSent(false);

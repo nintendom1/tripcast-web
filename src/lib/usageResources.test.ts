@@ -253,11 +253,11 @@ describe("assessResources", () => {
     const ledger = ledgerOf([bucket(NOW - 5 * DAY_MS, 10)], 160_000);
 
     expect(rowOf(assessResources(inputs({ ledger })), "databaseIo").amount).toBe(160_000 * 4500);
-    expect(rowOf(assessResources(inputs({ ledger, tripTagsSent: true })), "databaseIo").amount).toBe(160_000 * 5100);
+    expect(rowOf(assessResources(inputs({ ledger, tripTagsSent: true })), "databaseIo").amount).toBe(160_000 * 5200);
 
     setNativePublishingTagsSent(true);
     try {
-      expect(rowOf(assessResources(inputs({ ledger })), "databaseIo").amount).toBe(160_000 * 5100);
+      expect(rowOf(assessResources(inputs({ ledger })), "databaseIo").amount).toBe(160_000 * 5200);
       expect(rowOf(assessResources(inputs({ ledger, tripTagsSent: false })), "databaseIo").amount).toBe(160_000 * 4500);
     } finally {
       setNativePublishingTagsSent(false);

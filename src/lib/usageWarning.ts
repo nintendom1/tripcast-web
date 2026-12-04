@@ -27,7 +27,8 @@ export type UsageGuard = {
 export const USAGE_GUARD: UsageGuard & { bytesPerUploadTagged: number } = {
   bytesPerUpload: 4500,
   // provisional for multi-trip, owner to confirm (#237); must equal PER_UPLOAD_BUDGET_BYTES in tripcast-backend/convex/uploadCostBudget.test.ts
-  bytesPerUploadTagged: 5_100,
+  // 5,100 -> 5,200 on 2026-12-05: the single live marker document carries the Traveler id, measured 5,132 per upload
+  bytesPerUploadTagged: 5_200,
   monthlyLimitBytes: 1_000_000_000,
   pausePercent: 99,
 };
