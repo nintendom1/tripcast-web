@@ -21,10 +21,11 @@ import type {
  * off-device, and callers fall back to `navigator.geolocation`.
  */
 
-// Meters the device must move before a new fix fires — the plugin's main
-// battery lever. Set to 50m so the GPS wakes less often; the server already
-// dedupes at 200m/60s and the publish* throttles trim further, so a tighter
-// filter would only burn battery.
+// Meters the device must move before the Legacy background-geolocation plugin
+// fires a new fix. This applies to the Legacy plugin only; the Adaptive iOS
+// service uses its own native settings. Set to 50m so the GPS wakes less often.
+// The server's live trail filter is mirrored in SERVER_LIVE_TRAIL_FILTER in
+// src/lib/breadcrumbSampler.ts.
 const DISTANCE_FILTER_METERS = 50;
 
 export type { NativeLocationFix };

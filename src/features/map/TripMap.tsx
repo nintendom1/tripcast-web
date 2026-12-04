@@ -266,8 +266,6 @@ const MIN_LOCATION_PUBLISH_INTERVAL_MS = 15_000;
 // before the sampler ever runs. Off by default; no effect when the overlay is off.
 const FIX_OVERLAY_DEBUG_POLL_MS = 4_000;
 const PARKED_DOT_LIFETIME_MS = 12 * 60 * 60 * 1000;
-const LIVE_TRAIL_MIN_DISTANCE_METERS = 50;
-const LIVE_TRAIL_MIN_INTERVAL_MS = 120_000;
 const REPLAY_BASE_BEAT_MS = 200;
 // Checkpoint pins dwell longer than the base beat so the POI overlay has room to
 // slide in, be read, and slide out. Scales with replaySpeed like the base beat, but
