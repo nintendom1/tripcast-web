@@ -27,6 +27,12 @@
 		A70000012F31000100A71CE1 /* StationaryTimerDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000022F31000100A71CE1 /* StationaryTimerDelay.swift */; };
 		A70000032F31000100A71CE1 /* StationaryTimerDelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000022F31000100A71CE1 /* StationaryTimerDelay.swift */; };
 		A70000052F31000100A71CE1 /* StationaryTimerDelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000042F31000100A71CE1 /* StationaryTimerDelayTests.swift */; };
+		B70000010000000000000001 /* AdaptiveTrackingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000100000000000000AA /* AdaptiveTrackingState.swift */; };
+		B70000010000000000000002 /* AdaptiveTrackingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000100000000000000AA /* AdaptiveTrackingState.swift */; };
+		B70000020000000000000001 /* PublisherEmitDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000200000000000000AA /* PublisherEmitDecision.swift */; };
+		B70000020000000000000002 /* PublisherEmitDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000200000000000000AA /* PublisherEmitDecision.swift */; };
+		B70000030000000000000002 /* AdaptiveTrackingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000300000000000000AA /* AdaptiveTrackingStateTests.swift */; };
+		B70000040000000000000002 /* PublisherEmitDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B700000400000000000000AA /* PublisherEmitDecisionTests.swift */; };
 		F50000052F31000100F51CE1 /* RouteRecordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F50000042F31000100F51CE1 /* RouteRecordTests.swift */; };
 		E30000042F31000100E11CE1 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E30000052F31000100E11CE1 /* XCTest.framework */; };
 		B10000012F31000100B11CE1 /* TripCastLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000102F31000100B11CE1 /* TripCastLiveActivityWidget.swift */; };
@@ -59,6 +65,10 @@
 		F50000012F31000100F51CE1 /* RouteRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteRecord.swift; sourceTree = "<group>"; };
 		A70000022F31000100A71CE1 /* StationaryTimerDelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationaryTimerDelay.swift; sourceTree = "<group>"; };
 		A70000042F31000100A71CE1 /* StationaryTimerDelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationaryTimerDelayTests.swift; sourceTree = "<group>"; };
+		B700000100000000000000AA /* AdaptiveTrackingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveTrackingState.swift; sourceTree = "<group>"; };
+		B700000200000000000000AA /* PublisherEmitDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublisherEmitDecision.swift; sourceTree = "<group>"; };
+		B700000300000000000000AA /* AdaptiveTrackingStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveTrackingStateTests.swift; sourceTree = "<group>"; };
+		B700000400000000000000AA /* PublisherEmitDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublisherEmitDecisionTests.swift; sourceTree = "<group>"; };
 		F50000042F31000100F51CE1 /* RouteRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteRecordTests.swift; sourceTree = "<group>"; };
 		E30000052F31000100E11CE1 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
 		E30000062F31000100E11CE1 /* MysteryProximityTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MysteryProximityTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -174,6 +184,8 @@
 				D20000042F31000100D11CE1 /* MysteryProximityEngine.swift */,
 				F50000012F31000100F51CE1 /* RouteRecord.swift */,
 				A70000022F31000100A71CE1 /* StationaryTimerDelay.swift */,
+				B700000100000000000000AA /* AdaptiveTrackingState.swift */,
+				B700000200000000000000AA /* PublisherEmitDecision.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -200,6 +212,8 @@
 				E30000032F31000100E11CE1 /* MysteryProximityEngineTests.swift */,
 				F50000042F31000100F51CE1 /* RouteRecordTests.swift */,
 				A70000042F31000100A71CE1 /* StationaryTimerDelayTests.swift */,
+				B700000300000000000000AA /* AdaptiveTrackingStateTests.swift */,
+				B700000400000000000000AA /* PublisherEmitDecisionTests.swift */,
 			);
 			path = MysteryProximityTests;
 			sourceTree = "<group>";
@@ -402,6 +416,8 @@
 				D20000032F31000100D11CE1 /* MysteryProximityEngine.swift in Sources */,
 				F50000022F31000100F51CE1 /* RouteRecord.swift in Sources */,
 				A70000012F31000100A71CE1 /* StationaryTimerDelay.swift in Sources */,
+				B70000010000000000000001 /* AdaptiveTrackingState.swift in Sources */,
+				B70000020000000000000001 /* PublisherEmitDecision.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -424,6 +440,10 @@
 				A70000032F31000100A71CE1 /* StationaryTimerDelay.swift in Sources */,
 				F50000052F31000100F51CE1 /* RouteRecordTests.swift in Sources */,
 				A70000052F31000100A71CE1 /* StationaryTimerDelayTests.swift in Sources */,
+				B70000010000000000000002 /* AdaptiveTrackingState.swift in Sources */,
+				B70000020000000000000002 /* PublisherEmitDecision.swift in Sources */,
+				B70000030000000000000002 /* AdaptiveTrackingStateTests.swift in Sources */,
+				B70000040000000000000002 /* PublisherEmitDecisionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

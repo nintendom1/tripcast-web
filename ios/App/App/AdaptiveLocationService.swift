@@ -57,7 +57,16 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     private static let travelerStartTriggers: Set<String> = ["javascript", "explicit"]
     private let mainThreadHeartbeat = MainThreadHeartbeat()
 
-    private(set) var mode: Mode = .off
+    private var state: AdaptiveTrackingState = .off
+    /// The mode reported over the bridge, persisted and given to the publisher.
+    var mode: Mode {
+        switch state {
+        case .off: return .off
+        case .acquiringFix, .precise, .pausedBySystem: return .precise
+        case .powerSaving: return .powerSaving
+        }
+    }
+    private var isAcquiringFreshFix: Bool { state == .acquiringFix || state == .pausedBySystem }
     private(set) var liveRequested = false
     private var highFrequencyActive = false
     private var stationaryAnchor: CLLocation?
@@ -66,10 +75,8 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     private var modeChangedAt = Date.distantPast
     private var modeChangedReason = "initialized"
     private var stationaryTimer: Timer?
-    private var waitingForFreshPreciseFix = false
     private var freshFixAcquisitionBeganAt: Date?
     private var forcedPublishReason: String?
-    private var standardUpdatesRunning = false
     private var motionUpdatesRunning = false
     private var motionState = "unknown"
     private var motionConfidence = "unknown"
@@ -206,10 +213,12 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         defaults.set(true, forKey: DefaultsKey.liveRequested)
         requestAuthorization()
         startMotionUpdates()
-        if trigger == "restored", mode == .powerSaving, stationaryAnchor != nil {
-            configurePowerSavingManager()
+        let keepsPowerSaving = trigger == "restored" && state == .powerSaving && stationaryAnchor != nil
+        let next = transition(keepsPowerSaving ? .reapply : .start)
+        if next.state == .powerSaving {
+            reapplyPowerSaving(next)
         } else {
-            enterPreciseMode(resetIdleWindow: trigger != "restored", reason: trigger)
+            enterPreciseMode(next, resetIdleWindow: trigger != "restored", reason: trigger)
         }
 
         NativeLocationPublisher.shared.startLive(
@@ -264,10 +273,8 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         stationaryAnchor = nil
         lastPreciseFix = nil
         lastMeaningfulAt = nil
-        waitingForFreshPreciseFix = false
         freshFixAcquisitionBeganAt = nil
         forcedPublishReason = nil
-        mode = .off
         modeChangedAt = Date()
         modeChangedReason = "live-stop"
         cancelStartOperation(reason: "stopped")
@@ -327,10 +334,8 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         stationaryAnchor = nil
         lastPreciseFix = nil
         lastMeaningfulAt = nil
-        waitingForFreshPreciseFix = false
         freshFixAcquisitionBeganAt = nil
         forcedPublishReason = nil
-        mode = .off
         modeChangedAt = Date()
         modeChangedReason = "live-snooze"
         cancelStartOperation(reason: "snoozed")
@@ -402,20 +407,22 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     func setHighFrequencyActive(_ active: Bool) {
         highFrequencyActive = active
         guard liveRequested else { return }
+        let next = transition(.highFrequencyChanged)
         if active {
-            if mode == .powerSaving {
-                enterPreciseMode(resetIdleWindow: true, reason: "high-frequency-start")
+            if state == .powerSaving {
+                enterPreciseMode(next, resetIdleWindow: true, reason: "high-frequency-start")
             } else {
-                waitingForFreshPreciseFix = true
+                state = next.state
                 freshFixAcquisitionBeganAt = Date()
                 forcedPublishReason = "force"
                 configurePreciseManager(acquiringFreshFix: true)
                 manager.distanceFilter = kCLDistanceFilterNone
-                scheduleStationaryTimer()
+                perform(next.effects)
             }
         } else if mode == .precise {
-            configurePreciseManager(acquiringFreshFix: waitingForFreshPreciseFix)
-            scheduleStationaryTimer()
+            state = next.state
+            configurePreciseManager(acquiringFreshFix: isAcquiringFreshFix)
+            perform(next.effects)
         }
     }
 
@@ -462,7 +469,10 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
 
     private func restorePersistedState() {
         liveRequested = true
-        mode = Mode(rawValue: defaults.string(forKey: DefaultsKey.mode) ?? "") ?? .precise
+        // A new process has no standard session, so a precise session restores as `off` and the
+        // following start brings it up.
+        let persistedMode = Mode(rawValue: defaults.string(forKey: DefaultsKey.mode) ?? "")
+        state = persistedMode == .powerSaving ? .powerSaving : .off
         modeChangedAt = date(forKey: DefaultsKey.modeChangedAt) ?? Date()
         modeChangedReason = defaults.string(forKey: DefaultsKey.modeChangedReason) ?? "location-relaunch"
         lastMeaningfulAt = date(forKey: DefaultsKey.lastMeaningfulAt) ?? Date()
@@ -746,12 +756,41 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         )
     }
 
-    private func enterPreciseMode(resetIdleWindow: Bool, reason: String) {
-        stopLowPowerMonitors()
-        mode = .precise
+    private func transition(_ event: AdaptiveTrackingState.Event) -> AdaptiveTrackingState.Transition {
+        AdaptiveTrackingState.transition(
+            from: state,
+            event: event,
+            context: .init(
+                highFrequency: highFrequencyActive,
+                hasAnchor: stationaryAnchor != nil || lastPreciseFix != nil
+            )
+        )
+    }
+
+    /// Call after `state` and the manager settings are updated: the timer reads the new state.
+    private func perform(_ effects: [AdaptiveTrackingState.Effect]) {
+        for effect in effects {
+            switch effect {
+            case .startStandardUpdates: manager.startUpdatingLocation()
+            case .stopStandardUpdates: manager.stopUpdatingLocation()
+            case .armWakeMonitors: startLowPowerMonitors()
+            case .disarmWakeMonitors: stopLowPowerMonitors()
+            case .scheduleStationaryTimer: scheduleStationaryTimer()
+            case .cancelStationaryTimer:
+                stationaryTimer?.invalidate()
+                stationaryTimer = nil
+            }
+        }
+    }
+
+    private func enterPreciseMode(
+        _ next: AdaptiveTrackingState.Transition,
+        resetIdleWindow: Bool,
+        reason: String
+    ) {
+        state = next.state
         modeChangedAt = Date()
         modeChangedReason = reason
-        waitingForFreshPreciseFix = true
         freshFixAcquisitionBeganAt = Date()
         forcedPublishReason = reason == "foreground" ? "foreground" :
             (reason == "location-relaunch" || reason == "region-exit" ? "recovery" : "force")
@@ -759,9 +798,8 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
             lastMeaningfulAt = Date()
         }
         configurePreciseManager(acquiringFreshFix: true)
-        ensureStandardUpdatesRunning()
+        perform(next.effects)
         persistState()
-        scheduleStationaryTimer()
         NativeLocationPublisher.shared.setMode(mode.rawValue)
         emitState()
     }
@@ -779,30 +817,41 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         manager.pausesLocationUpdatesAutomatically = true
     }
 
-    private func enterPowerSavingMode(anchor: CLLocation?, reason: String) {
+    private func enterPowerSavingMode(
+        anchor: CLLocation?,
+        reason: String,
+        event: AdaptiveTrackingState.Event = .stationary
+    ) {
         guard liveRequested, !highFrequencyActive, mode == .precise else { return }
         stationaryTimer?.invalidate()
         stationaryTimer = nil
         if let anchor { stationaryAnchor = anchor }
         if stationaryAnchor == nil { stationaryAnchor = lastPreciseFix }
-        guard stationaryAnchor != nil else {
-            scheduleStationaryTimer()
+        let next = transition(event)
+        guard next.state == .powerSaving else {
+            perform(next.effects)
             return
         }
 
-        mode = .powerSaving
+        state = next.state
         modeChangedAt = Date()
         modeChangedReason = reason
-        waitingForFreshPreciseFix = false
         freshFixAcquisitionBeganAt = nil
         forcedPublishReason = nil
         configurePowerSavingManager()
+        perform(next.effects)
         persistState()
         NativeLocationPublisher.shared.setMode(mode.rawValue)
         if let lastFix = lastPreciseFix ?? stationaryAnchor {
             NativeLocationPublisher.shared.accept(lastFix, forcedReason: "heartbeat", parked: true)
         }
         emitState()
+    }
+
+    private func reapplyPowerSaving(_ next: AdaptiveTrackingState.Transition) {
+        state = next.state
+        configurePowerSavingManager()
+        perform(next.effects)
     }
 
     private func configurePowerSavingManager() {
@@ -812,8 +861,9 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         manager.allowsBackgroundLocationUpdates = true
         manager.showsBackgroundLocationIndicator = false
         manager.pausesLocationUpdatesAutomatically = true
-        manager.stopUpdatingLocation()
-        standardUpdatesRunning = false
+    }
+
+    private func startLowPowerMonitors() {
         manager.startMonitoringSignificantLocationChanges()
         if let anchor = stationaryAnchor, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) {
             manager.stopMonitoring(for: CLCircularRegion(
@@ -833,14 +883,8 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     }
 
     private func promoteFromPowerSaving(reason: String) {
-        guard liveRequested, mode == .powerSaving else { return }
-        enterPreciseMode(resetIdleWindow: true, reason: reason)
-    }
-
-    private func ensureStandardUpdatesRunning() {
-        guard !standardUpdatesRunning else { return }
-        manager.startUpdatingLocation()
-        standardUpdatesRunning = true
+        guard liveRequested, state == .powerSaving else { return }
+        enterPreciseMode(transition(.wake), resetIdleWindow: true, reason: reason)
     }
 
     private func scheduleStationaryTimer() {
@@ -877,9 +921,9 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     }
 
     private func stopAllLocationServices() {
-        manager.stopUpdatingLocation()
-        standardUpdatesRunning = false
-        stopLowPowerMonitors()
+        let next = transition(.stop)
+        state = next.state
+        perform(next.effects)
         manager.allowsBackgroundLocationUpdates = false
         manager.showsBackgroundLocationIndicator = false
         emit([
@@ -1020,15 +1064,15 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
         }
 
         guard mode == .precise, location.timestamp > modeChangedAt else { return }
-        if waitingForFreshPreciseFix {
+        if isAcquiringFreshFix {
             let acquisitionAge = Date().timeIntervalSince(freshFixAcquisitionBeganAt ?? Date())
             let acceptableAccuracy = acquisitionAge < 60 ? 50.0 : 100.0
             guard location.horizontalAccuracy <= acceptableAccuracy else { return }
         }
         let meaningfulMovement = isMeaningfulMovement(location)
         lastPreciseFix = location
-        if waitingForFreshPreciseFix {
-            waitingForFreshPreciseFix = false
+        if isAcquiringFreshFix {
+            state = transition(.freshFix).state
             freshFixAcquisitionBeganAt = nil
             configurePreciseManager()
         }
@@ -1049,22 +1093,29 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManagerDidPauseLocationUpdates(_ manager: CLLocationManager) {
-        standardUpdatesRunning = false
         emit([
             "mode": mode.rawValue,
             "liveRequested": liveRequested,
             "changedAt": modeChangedAt.timeIntervalSince1970 * 1_000,
             "reason": "ios-pause"
         ])
+        guard liveRequested else { return }
+        let next = transition(.systemPaused)
+        if next.state == .powerSaving {
+            enterPowerSavingMode(anchor: lastPreciseFix, reason: "ios-pause", event: .systemPaused)
+        } else if next.state == .pausedBySystem {
+            // Restart at once. No distance filter, so a still device delivers the fix that ends the pause.
+            state = next.state
+            freshFixAcquisitionBeganAt = Date()
+            configurePreciseManager(acquiringFreshFix: true)
+            perform(next.effects)
+        }
     }
 
     func locationManagerDidResumeLocationUpdates(_ manager: CLLocationManager) {
-        if mode == .powerSaving {
-            manager.stopUpdatingLocation()
-            standardUpdatesRunning = false
-        } else {
-            standardUpdatesRunning = true
-        }
+        let next = transition(.systemResumed)
+        state = next.state
+        perform(next.effects)
         emit([
             "mode": mode.rawValue,
             "liveRequested": liveRequested,
@@ -1101,8 +1152,9 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
             LiveActivityController.shared.setLocationAcquisitionFailed()
         case .authorizedAlways:
             startMotionUpdates()
-            if mode == .powerSaving { configurePowerSavingManager() }
-            else { enterPreciseMode(resetIdleWindow: true, reason: "authorization-change") }
+            let next = transition(.reapply)
+            if next.state == .powerSaving { reapplyPowerSaving(next) }
+            else { enterPreciseMode(next, resetIdleWindow: true, reason: "authorization-change") }
         default:
             break
         }

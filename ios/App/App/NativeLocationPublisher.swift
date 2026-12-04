@@ -306,12 +306,6 @@ final class NativeLocationPublisher {
     private let maxSetAsideSamples = 500
     private let maxUsageBuckets = 840
     private let maxModeAccrualGap: TimeInterval = 7 * 24 * 3_600
-    private let networkBackoffSeconds: [TimeInterval] = [5, 15, 30, 60, 120, 300]
-    private let minEmissionInterval: TimeInterval = 3
-    private let heartbeatInterval: TimeInterval = 60
-    private let minDistanceMeters: CLLocationDistance = 10
-    private let minBearingDistanceMeters: CLLocationDistance = 3
-    private let turnThresholdDegrees = 18.0
 
     private var configuration: Configuration?
     private var samples: [PendingSample] = []
@@ -860,17 +854,13 @@ final class NativeLocationPublisher {
                 self.lastBearing.map { self.smallestBearingDelta($0, current) }
             } ?? 0
 
-            var reason = forcedReason
-            if reason == nil && self.lastEmissionLocation == nil {
-                reason = "force"
-            } else if reason == nil && elapsed >= self.heartbeatInterval {
-                reason = "heartbeat"
-            } else if reason == nil && elapsed >= self.minEmissionInterval &&
-                        distance >= self.minBearingDistanceMeters && bearingDelta >= self.turnThresholdDegrees {
-                reason = "turn"
-            } else if reason == nil && elapsed >= self.minEmissionInterval && distance >= self.minDistanceMeters {
-                reason = "distance"
-            }
+            let reason = PublisherEmitDecision.reason(
+                forced: forcedReason,
+                hasPreviousEmission: self.lastEmissionLocation != nil,
+                elapsed: elapsed,
+                distanceMeters: distance,
+                bearingDelta: bearingDelta
+            )
             guard let reason else { return }
 
             let acceptedReason = Self.acceptedReason(reason)
@@ -1565,7 +1555,7 @@ final class NativeLocationPublisher {
 
         switch failureClass {
         case .network:
-            let base = networkBackoffSeconds[min(attempt, networkBackoffSeconds.count) - 1]
+            let base = PublisherEmitDecision.networkRetryDelay(attempt: attempt)
             scheduleRetryLocked(after: base * Double.random(in: 0.8...1.2), failureClass: failureClass, attempt: attempt)
         case .server:
             let parkedIds = Set(batch.filter { $0.parked == true }.map(\.clientSampleId))
@@ -1578,10 +1568,10 @@ final class NativeLocationPublisher {
             if samples.isEmpty {
                 settleEmptyQueueLocked()
             } else {
-                scheduleRetryLocked(after: min(30 * pow(2, Double(attempt - 1)), 15 * 60), failureClass: failureClass, attempt: attempt)
+                scheduleRetryLocked(after: PublisherEmitDecision.serverRetryDelay(attempt: attempt), failureClass: failureClass, attempt: attempt)
             }
         case .rateLimited:
-            scheduleRetryLocked(after: 60, failureClass: failureClass, attempt: attempt)
+            scheduleRetryLocked(after: PublisherEmitDecision.rateLimitedRetryDelay, failureClass: failureClass, attempt: attempt)
         case .rejected:
             samples.removeAll { rejectedIds.contains($0.clientSampleId) }
             queueRevision += 1
@@ -2103,11 +2093,11 @@ final class NativeLocationPublisher {
                 "emissionIntervalSeconds": configuration?.emissionIntervalSeconds ?? NSNull(),
                 "maxBatchSize": maxBatchSize,
                 "maxQueueDepth": maxQueueDepth,
-                "minEmissionIntervalSeconds": minEmissionInterval,
-                "heartbeatIntervalSeconds": heartbeatInterval,
-                "minDistanceMeters": minDistanceMeters,
-                "minBearingDistanceMeters": minBearingDistanceMeters,
-                "turnThresholdDegrees": turnThresholdDegrees
+                "minEmissionIntervalSeconds": PublisherEmitDecision.minimumInterval,
+                "heartbeatIntervalSeconds": PublisherEmitDecision.heartbeatInterval,
+                "minDistanceMeters": PublisherEmitDecision.minimumDistanceMeters,
+                "minBearingDistanceMeters": PublisherEmitDecision.minimumBearingDistanceMeters,
+                "turnThresholdDegrees": PublisherEmitDecision.turnThresholdDegrees
             ] as JSObject
         ]
     }
