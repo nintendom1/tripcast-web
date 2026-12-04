@@ -194,14 +194,17 @@ toggle remains the explicit sharing control; changing engines never changes that
 choice.
 
 Adaptive tracking begins in **Precise** mode. After approximately five minutes without meaningful
-movement, it enters **Power saving** while the
-HUD remains LIVE. A 100 m exit region, significant-location changes, and low-accuracy standard
-updates give iOS multiple opportunities to report movement. The foreground-started standard
-location session remains running throughout Live; mode changes reconfigure that manager in place
-instead of stopping and restarting it from a background wake. Automatic Core Location pausing is
-disabled; if iOS nevertheless pauses the session, TripCast immediately requests updates again. On
-promotion, the service removes the distance filter until a fresh precise fix arrives, then restores
-normal precise settings. Calibration temporarily holds precise, high-frequency tracking.
+movement, it enters **Power saving** while the HUD remains LIVE. Power saving stops the standard
+location session and relies on a 100 m exit region and significant-location changes (plus trusted
+Motion & Fitness activity while the app is running) to report movement. Promotion back to precise
+starts the standard session again, removes the distance filter until a fresh precise fix arrives,
+then restores normal precise settings. Calibration temporarily holds precise, high-frequency
+tracking.
+
+Automatic Core Location pausing is enabled. When iOS pauses a precise session, TripCast enters
+Power saving with the last precise fix as its anchor. During high-frequency tracking, or before
+there is an anchor, it restarts standard updates instead. The states and transitions are defined in
+`AdaptiveTrackingState.swift`.
 
 Adaptive tracking uses the app's `location` background mode, Always authorization, and
 `CLLocationManager.allowsBackgroundLocationUpdates`; it does not create a
