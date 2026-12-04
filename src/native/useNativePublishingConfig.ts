@@ -328,7 +328,7 @@ export function useTripChangeStop(token: string, role: Role, tags: NativePublish
  *
  * The configuration adds `captureTripId`, `publishingEpoch` and `tripTitle` and the tagged usage guard only while
  * `identity.tags` is set; otherwise it is exactly the pre-multi-trip configuration. Nothing is configured while
- * `identity.pending`. The effect re-runs only when token, role, the identity, the publishing settings it reads
+ * `identity.pending` or while the cloaking zones are still loading. The effect re-runs only when token, role, the identity, the publishing settings it reads
  * (those of the capture trip, never the viewed trip), or the retry nonce (`requestNativePublishingRetry`) change,
  * because every `configure()` cancels the in-flight upload. Readiness is reported through `setNativePublishingReady`.
  */
@@ -370,6 +370,7 @@ export function useNativePublishingConfig(
     tripcastApi.cloakingPins.travelerListCloakingPins,
     role === "traveler" ? { token } : "skip",
   );
+  const cloakZonesLoading = cloakingPins === undefined;
   const liveTrailEnabled = role === "traveler" && liveTrailStatus?.enabled === true;
   const movementDetectionEnabled = movementPrefs?.movementDetectionEnabled === true;
   // Compared by value so a fresh but equal result does not reconfigure.
@@ -397,6 +398,9 @@ export function useNativePublishingConfig(
     }
     // First-ever launch, trip state still loading: the phone keeps its stored configuration until it resolves.
     if (pending) return;
+    // Zones unknown: no push at all (a push always replaces the stored zones), so the phone keeps what it has.
+    // No timeout, unlike `pending`: there is no safe zone list to fall back to.
+    if (cloakZonesLoading) return;
     let cancelled = false;
     let cloakTimeoutSeconds = 300;
     try {
@@ -447,6 +451,7 @@ export function useNativePublishingConfig(
     adaptiveGpsEnabled,
     captureTripId,
     cloakZonesJson,
+    cloakZonesLoading,
     debugShowAllMysteryPins,
     liveGpsUploadIntervalSeconds,
     liveTrailEnabled,

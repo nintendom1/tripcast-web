@@ -1440,6 +1440,8 @@ export default function TripMap({
   const finaleReplayStartedRef = useRef(false);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cloakingPinsRef = useRef<CloakingPin[]>([]);
+  // False until the zones query has returned: unknown is not "no zones", so both publish functions hold.
+  const cloakZonesKnownRef = useRef(false);
   const insideCloakingZoneRef = useRef(false);
   const enteredCloakAtRef = useRef<number | null>(null);
   const cloakToastShownRef = useRef(false);
@@ -3860,6 +3862,7 @@ export default function TripMap({
   useEffect(() => {
     const pins = cloakingPinsData ?? [];
     cloakingPinsRef.current = pins;
+    cloakZonesKnownRef.current = cloakingPinsData !== undefined;
 
     // Re-evaluate zone membership whenever pins change (e.g. deleted while inside).
     // Uses livePositionRef so position changes don't trigger this effect.
@@ -4788,6 +4791,8 @@ export default function TripMap({
     position: { lat: number; lon: number },
     accuracy?: number,
   ) {
+    // Held fixes are dropped, before the throttle state, so the first fix after the zones load publishes.
+    if (!cloakZonesKnownRef.current) return;
     const last = lastSentLocationRef.current;
     const now = Date.now();
     const elapsed = last ? now - last.sentAt : Number.POSITIVE_INFINITY;
@@ -4842,6 +4847,7 @@ export default function TripMap({
     force = false,
     sampledAt = Date.now(),
   ) {
+    if (!cloakZonesKnownRef.current) return;
     const fix: GeoFix = { ...position, accuracy, sampledAt };
     const mode = samplerModeRef.current;
     const { shouldEmit, reason, nextState } =

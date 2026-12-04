@@ -3374,6 +3374,84 @@ describe("TripMap browser fix gate (LIVE off)", () => {
       expect(screen.getByRole("button", { name: /start sharing live location/i })).toBeInTheDocument();
     }
 
+    // `undefined` is the zones query still loading; a rerender delivers a later result.
+    async function mountWithZones(initial: unknown[] | undefined) {
+      const view = await mountBrowserLive();
+      const base = (vi.mocked(convexReact.useQuery) as any).getMockImplementation();
+      let zones = initial;
+      (vi.mocked(convexReact.useQuery) as any).mockImplementation((query: unknown, args: unknown) =>
+        query === tripcastApi.cloakingPins.travelerListCloakingPins ? zones : base(query, args),
+      );
+      const rerender = () => view.rerender(<TripMap token="test-token" role="traveler" />);
+      rerender();
+      return {
+        load(next: unknown[]) {
+          zones = next;
+          rerender();
+        },
+      };
+    }
+
+    const ZONE_OVER_INSIDE = {
+      _id: "pin-1",
+      _creationTime: 1,
+      lat: BASE.lat + PIN_NORTH_METERS / METERS_PER_DEG_LAT,
+      lon: BASE.lon,
+      radiusMeters: RADIUS,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    function tapStartLive() {
+      fireEvent.click(screen.getByRole("button", { name: /start sharing live location/i }));
+    }
+
+    it("publishes nothing, and keeps Live on without a toast, while the zones are loading", async () => {
+      await mountWithZones(undefined);
+      browserSend(INSIDE);
+      tapStartLive();
+      browserSend(INSIDE);
+      advance(6 * 60_000);
+      browserSend(INSIDE);
+
+      expect(updateTravelerLocation).not.toHaveBeenCalled();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+      expect(screen.queryByText(/cloaked zone/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /stop sharing live location/i })).toBeInTheDocument();
+    });
+
+    it("publishes the next fix once the zones load with the position outside", async () => {
+      const zones = await mountWithZones(undefined);
+      browserSend(START);
+      tapStartLive();
+      zones.load([ZONE_OVER_INSIDE]);
+      // The held fix was dropped, not queued.
+      expect(updateTravelerLocation).not.toHaveBeenCalled();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+
+      browserSend(START);
+      expect(updateTravelerLocation).toHaveBeenCalledWith(expect.objectContaining({ lat: START.lat, lon: START.lon }));
+      expect(recordLiveTrailSample).toHaveBeenCalledWith(expect.objectContaining({ lat: START.lat, lon: START.lon }));
+    });
+
+    it("publishes as before when the zones loaded as an empty list", async () => {
+      await mountWithZones([]);
+      browserSend(INSIDE);
+      tapStartLive();
+
+      expect(updateTravelerLocation).toHaveBeenCalledWith(expect.objectContaining({ lat: INSIDE.lat, lon: INSIDE.lon }));
+      expect(recordLiveTrailSample).toHaveBeenCalledWith(expect.objectContaining({ lat: INSIDE.lat, lon: INSIDE.lon }));
+    });
+
+    it("Stop while the zones are loading sends no closing trail point", async () => {
+      await mountWithZones(undefined);
+      browserSend(START);
+      tapStartLive();
+      recordLiveTrailSample.mockClear();
+      stopLive();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+    });
+
     it("Stop inside a zone sends no trail point", async () => {
       await mountBrowserLive();
       browserSend(START);
