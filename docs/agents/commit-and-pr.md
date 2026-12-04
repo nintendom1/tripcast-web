@@ -26,6 +26,7 @@ Now, <new state or outcome. Focus on the User Experience if applicable>.
 <Commands run, manual checks by you and/or a reviewer, or why testing was not run.>
 ```
 
+* Last body line: `Closes #N` per issue it finishes (other repo: `Closes owner/repo#N`); `Refs #N` if partial.
 * The opening Before/Now covers the whole branch's product outcome, not each commit.
 * Keep it user-facing: no helper names, hooks, files, tests, algorithms, or query names unless needed to explain the outcome.
 * Mention Traveler/Follower impact only when the roles differ, in one sentence.
@@ -39,9 +40,7 @@ Now, Travelers open near their current location when permission is available, an
 
 ## Summary
 - Added launch-centering for Traveler and Follower map views.
-- Kept manual centering and follow mode after launch.
 
 ## Testing
 - npm run validate
-- Manually verified launch with location permission on and off.
 ```
