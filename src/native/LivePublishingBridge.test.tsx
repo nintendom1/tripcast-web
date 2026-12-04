@@ -251,7 +251,7 @@ describe("LivePublishingBridge configuration", () => {
       captureTripId: AUTUMN.tripId,
       publishingEpoch: AUTUMN.publishingEpoch,
       tripTitle: AUTUMN.title,
-      usageGuard: { bytesPerUpload: 5100, monthlyLimitBytes: 1_000_000_000, pausePercent: 99 },
+      usageGuard: { bytesPerUpload: 5200, monthlyLimitBytes: 1_000_000_000, pausePercent: 99 },
     });
     expect(isNativePublishingTagsSent()).toBe(true);
     for (const args of argsOf(tripcastApi.liveTrail.travelerGetLiveTrailStatus)) {
@@ -491,7 +491,7 @@ describe("LivePublishingBridge across cold launches and trip-state outages", () 
     expect(lastConfig()).toMatchObject({
       captureTripId: AUTUMN.tripId,
       publishingEpoch: 3,
-      usageGuard: { bytesPerUpload: 5100 },
+      usageGuard: { bytesPerUpload: 5200 },
     });
     expect(getNativePublishingTags()).toEqual(AUTUMN_TAGS);
 

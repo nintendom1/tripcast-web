@@ -89,7 +89,7 @@ describe("assessUsage levels", () => {
     expect(usageBytesPerUpload(false)).toBe(4500);
     expect(USAGE_GUARD.bytesPerUpload).toBe(4500);
     // Must equal PER_UPLOAD_BUDGET_BYTES in tripcast-backend/convex/uploadCostBudget.test.ts.
-    expect(usageBytesPerUpload(true)).toBe(5100);
+    expect(usageBytesPerUpload(true)).toBe(5200);
   });
 
   it("estimates with the tagged bytes per upload only while trip tags are sent", () => {
@@ -97,8 +97,8 @@ describe("assessUsage levels", () => {
     const tagged = assessUsage(ledger({ uploads: 200_000 }), AS_OF, false, true);
 
     expect(untagged?.bytes).toBe(200_000 * 4500);
-    expect(tagged?.bytes).toBe(200_000 * 5100);
-    expect(tagged?.percent).toBeCloseTo(102);
+    expect(tagged?.bytes).toBe(200_000 * 5200);
+    expect(tagged?.percent).toBeCloseTo(104);
     expect(tagged?.level).toBe("critical");
   });
 
