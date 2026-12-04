@@ -17,7 +17,7 @@ import {
   subscribeNativePublishingTags,
 } from "../../../native/nativePublishingSignal";
 import { decideMarkerPublish, jsShouldSend, type LastSentLocation } from "./decisions";
-import { samePublishingTags, type Fix, type PublishingTags } from "./fix";
+import { newClientSampleId, samePublishingTags, type Fix, type PublishingTags } from "./fix";
 
 type LocationPublisherOptions = {
   token: string;
@@ -146,6 +146,7 @@ export function useLocationPublisher({
       lon: fix.lon,
       accuracy: fix.accuracy,
       ...tagArgs(fix.tags),
+      clientSampleId: newClientSampleId(),
     })
       .then(() => {
         // The result is always null; the server may have dropped the fix (stale epoch, untagged after a switch).
@@ -231,6 +232,7 @@ export function useLocationPublisher({
       accuracy: fix.accuracy,
       sampledAt: fix.sampledAt,
       ...tagArgs(source.tags),
+      clientSampleId: newClientSampleId(),
     })
       .then(() => {
         log.logGps("gps:live-trail:publish:ack", {

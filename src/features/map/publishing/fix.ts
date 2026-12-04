@@ -35,6 +35,14 @@ export function fixFromNative(
   return { lat, lon, accuracy, speed, capturedAt: at, source: "native-watch", tags };
 }
 
+/**
+ * The retry id (`clientSampleId`) of one emitted send. It is made once, into the mutation's arguments, so Convex's
+ * own replay after a reconnect carries the same one; anything else that re-sends those arguments must keep it.
+ */
+export function newClientSampleId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function samePublishingTags(a: PublishingTags, b: PublishingTags): boolean {
   return a?.tripId === b?.tripId && a?.publishingEpoch === b?.publishingEpoch;
 }

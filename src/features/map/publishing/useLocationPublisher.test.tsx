@@ -48,7 +48,11 @@ function setTags(tags: PublishingTags) {
   act(() => mocks.listeners.forEach((listener) => listener()));
 }
 
-function renderPublisher() {
+function sentIds(mutation: typeof mocks.marker): string[] {
+  return mutation.mock.calls.map(([args]) => args.clientSampleId);
+}
+
+function renderPublisher(isHeld = () => false) {
   const refs = {
     isLocationSharingRef: { current: true },
     liveTrailEnabledRef: { current: true },
@@ -62,7 +66,7 @@ function renderPublisher() {
       trailStatus: undefined,
       liveTrailEnabled: true,
       latestSample: undefined,
-      isHeld: () => false,
+      isHeld,
       isInsideCloakingZone: () => false,
       insideCloakingZoneRef: { current: false },
       ...refs,
@@ -90,10 +94,10 @@ describe("useLocationPublisher", () => {
     const { result } = renderPublisher();
     act(() => result.current.handleFix(fixFromBrowserPosition(position(NOW - 20_000), "browser-watch", AUTUMN)));
     expect(mocks.trail).toHaveBeenCalledExactlyOnceWith(
-      { token: "token", lat: 47.6, lon: -122.3, accuracy: 5, sampledAt: NOW - 20_000, ...AUTUMN },
+      { token: "token", lat: 47.6, lon: -122.3, accuracy: 5, sampledAt: NOW - 20_000, ...AUTUMN, clientSampleId: expect.any(String) },
     );
     expect(mocks.marker).toHaveBeenCalledExactlyOnceWith(
-      { token: "token", lat: 47.6, lon: -122.3, accuracy: 5, ...AUTUMN },
+      { token: "token", lat: 47.6, lon: -122.3, accuracy: 5, ...AUTUMN, clientSampleId: expect.any(String) },
     );
   });
 
@@ -151,5 +155,57 @@ describe("useLocationPublisher", () => {
     act(() => result.current.handleFix(fix));
     expect(mocks.marker).toHaveBeenCalledWith(expect.objectContaining(AUTUMN));
     expect(mocks.trail).toHaveBeenCalledWith(expect.objectContaining(AUTUMN));
+  });
+
+  it("gives every emitted marker update and trail sample its own id", () => {
+    const { result } = renderPublisher();
+    const fix = fixFromBrowserPosition(position(NOW), "browser-watch", AUTUMN);
+    // The same remembered position sent twice is two samples: a reused id would never refresh the marker.
+    act(() => result.current.start(fix));
+    vi.advanceTimersByTime(60_000);
+    act(() => result.current.resume(fix));
+    const ids = [...sentIds(mocks.marker), ...sentIds(mocks.trail)];
+    expect(ids).toHaveLength(4);
+    for (const id of ids) expect(id).toEqual(expect.stringMatching(/.+/));
+    expect(new Set(ids).size).toBe(4);
+  });
+
+  it("still makes distinct ids without crypto.randomUUID", () => {
+    vi.stubGlobal("crypto", {});
+    const { result } = renderPublisher();
+    act(() => result.current.handleFix(fixFromBrowserPosition(position(NOW), "browser-watch", AUTUMN)));
+    vi.unstubAllGlobals();
+    const [marker, trail] = [sentIds(mocks.marker)[0], sentIds(mocks.trail)[0]];
+    expect(marker).toEqual(expect.stringMatching(/.+/));
+    expect(trail).not.toBe(marker);
+  });
+
+  // The publisher has no retry or queue of its own. One added here must keep the failed send's id.
+  it("never re-sends a failed send under another id", async () => {
+    mocks.marker.mockRejectedValue(new Error("offline"));
+    mocks.trail.mockRejectedValue(new Error("offline"));
+    const { result } = renderPublisher();
+    await act(async () => {
+      result.current.handleFix(fixFromBrowserPosition(position(NOW), "browser-watch", AUTUMN));
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(new Set(sentIds(mocks.marker)).size).toBe(1);
+    expect(new Set(sentIds(mocks.trail)).size).toBe(1);
+  });
+
+  it("makes no id for a held or throttled fix", () => {
+    const randomUUID = vi.spyOn(crypto, "randomUUID");
+    let held = true;
+    const { result } = renderPublisher(() => held);
+    const fix = fixFromBrowserPosition(position(NOW), "browser-watch", AUTUMN);
+    act(() => result.current.handleFix(fix));
+    expect(randomUUID).not.toHaveBeenCalled();
+    held = false;
+    act(() => result.current.handleFix(fix));
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+    // Marker throttled and trail sample rejected by the sampler.
+    act(() => result.current.handleFix(fix));
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+    randomUUID.mockRestore();
   });
 });
