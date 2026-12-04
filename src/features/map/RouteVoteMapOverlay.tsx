@@ -6,6 +6,7 @@ import { useOptionalTripContext } from "../../providers/TripContextProvider";
 import { useIsSharedCurrentTrip } from "../trips/privateTripView";
 import { useTheme } from "../../providers/ThemeProvider";
 import { logMapEvent } from "../../debug/debugLogger";
+import { useFreshUntil } from "./useFreshUntil";
 
 const SOURCE_ID = "route-vote-overlay";
 const LINES_LAYER_ID = "route-vote-lines";
@@ -135,6 +136,7 @@ export default function RouteVoteMapOverlay({
   // The overlay draws lines from the Traveler's live position, which belongs to the shared current trip: only while
   // the viewed trip is that trip (compared by id; a privately viewed trip can become the shared one).
   const overlay = useIsSharedCurrentTrip(useOptionalTripContext().viewingTripId) ? sharedOverlay : null;
+  const travelerExpired = useFreshUntil(overlay?.travelerLocation);
   const { resolvedTheme } = useTheme();
   const accentColor = resolvedTheme === "constellation" ? "#ffd86a" : "#c9a84c";
 
@@ -143,7 +145,8 @@ export default function RouteVoteMapOverlay({
 
     const addOverlay = () => {
       if (!overlay) return;
-      addOverlayLayers(map, overlay, accentColor, fallbackOrigin, optionNumberById);
+      const shown = travelerExpired ? { ...overlay, travelerLocation: null } : overlay;
+      addOverlayLayers(map, shown, accentColor, fallbackOrigin, optionNumberById);
       logMapEvent("map:route-path:re-add", {
         layerId: LINES_LAYER_ID,
         lineColor: accentColor,
@@ -183,7 +186,7 @@ export default function RouteVoteMapOverlay({
       map.off("idle", ensureAfterStyle);
       if (map.isStyleLoaded()) removeOverlayLayers(map);
     };
-  }, [map, overlay, accentColor, fallbackOrigin, optionNumberById]);
+  }, [map, overlay, travelerExpired, accentColor, fallbackOrigin, optionNumberById]);
 
   return null;
 }

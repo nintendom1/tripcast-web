@@ -55,6 +55,7 @@ import {
   type LiveTrailCacheSnapshot,
 } from "./liveTrailCache";
 import { useLiveTrailBackfill } from "./useLiveTrailBackfill";
+import { useFreshUntil } from "./useFreshUntil";
 import {
   applyRouteBlock,
   buildFallbackTravelerPathSamples,
@@ -265,7 +266,6 @@ const MIN_LOCATION_PUBLISH_INTERVAL_MS = 15_000;
 // "rejected" (red) fixes that the native 50m distanceFilter would otherwise eat
 // before the sampler ever runs. Off by default; no effect when the overlay is off.
 const FIX_OVERLAY_DEBUG_POLL_MS = 4_000;
-const PARKED_DOT_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const REPLAY_BASE_BEAT_MS = 200;
 // Checkpoint pins dwell longer than the base beat so the POI overlay has room to
 // slide in, be read, and slide out. Scales with replaySpeed like the base beat, but
@@ -1752,21 +1752,8 @@ export default function TripMap({
   const storedTravelerLocation = useQuery(tripcastApi.travelerLocations.getTravelerLocation, {
     token,
   });
-  // A parked Traveler stays visible to Followers for 12 hours. The server stops returning the
-  // location after that, but an open subscription does not rerun on its own, so hide it here too.
-  const followerParkedAt = role === "follower" ? storedTravelerLocation?.parkedAt : undefined;
-  const [expiredParkedAt, setExpiredParkedAt] = useState<number | null>(null);
-  const followerParkedExpired =
-    followerParkedAt !== undefined &&
-    (expiredParkedAt === followerParkedAt || followerParkedAt + PARKED_DOT_LIFETIME_MS <= Date.now());
-  useEffect(() => {
-    if (followerParkedAt === undefined) return;
-    const remainingMs = followerParkedAt + PARKED_DOT_LIFETIME_MS - Date.now();
-    if (remainingMs <= 0) return;
-    const timeout = setTimeout(() => setExpiredParkedAt(followerParkedAt), remainingMs);
-    return () => clearTimeout(timeout);
-  }, [followerParkedAt]);
-  const followerTravelerLocation = followerParkedExpired ? null : (storedTravelerLocation ?? null);
+  const followerLocationExpired = useFreshUntil(role === "follower" ? storedTravelerLocation : null);
+  const followerTravelerLocation = followerLocationExpired ? null : (storedTravelerLocation ?? null);
   // The JS publisher reads these two (whether it may record trail samples, and its sampler's last point), so they are
   // the shared current trip's, never the viewed trip's: its id is explicit while known (untagged as before otherwise).
   const publisherTripArgs = currentTrip ? { token, tripId: currentTrip.tripId } : { token };
