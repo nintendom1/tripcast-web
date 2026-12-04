@@ -640,7 +640,7 @@ class NativeLocationManager {
               typeof location.speed === "number" && location.speed >= 0
                 ? location.speed
                 : undefined,
-            at: now,
+            at: location.time ?? now,
           };
           this.watchers.forEach((watcher) => watcher.onFix(fix));
         },

@@ -355,6 +355,21 @@ describe("nativeLocationManager", () => {
     expect(onFix.mock.calls[1][0].speed).toBe(3.2);
   });
 
+  it("stamps a Legacy fix with its capture time, or the callback time when the plugin has none", async () => {
+    const onFix = vi.fn();
+    nativeLocationManager.addWatcher({ distanceFilter: 10 }, onFix, vi.fn());
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    const callback = mocks.start.mock.calls[0][1];
+    const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
+
+    callback({ latitude: 47.61, longitude: -122.33, accuracy: 8, speed: 0, time: 30_000 });
+    callback({ latitude: 47.61, longitude: -122.33, accuracy: 8, speed: 0, time: null });
+    now.mockRestore();
+
+    expect(onFix.mock.calls.map(([fix]) => fix.at)).toEqual([30_000, 50_000]);
+  });
+
   it("re-aggregates options when a non-last watcher is removed", async () => {
     nativeLocationManager.addWatcher({ distanceFilter: 50 }, vi.fn(), vi.fn());
     // @ts-expect-error accessing private for test
