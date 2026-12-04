@@ -345,6 +345,7 @@ class NativeLocationManager {
     const legacyStop = BackgroundGeolocation.stop();
     this.isStarted = false;
     this.currentOptions = null;
+    this.hasAttemptedAlreadyStartedRecovery = false;
     const adaptiveStop = AdaptiveLocation.stop(options);
     const nativeStop = Promise.all([legacyStop, adaptiveStop])
       .then(([, event]) => {
@@ -620,6 +621,9 @@ class NativeLocationManager {
             return;
           }
           if (!location) return;
+          // A delivered location proves the start worked; allow one recovery
+          // per later start.
+          this.hasAttemptedAlreadyStartedRecovery = false;
           const now = Date.now();
           log.logGps("gps:native:callback:received", {
             gapMs: this.lastCallbackAt === null ? null : now - this.lastCallbackAt,
