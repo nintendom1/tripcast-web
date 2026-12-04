@@ -24,7 +24,7 @@ import type {
 // Meters the device must move before the Legacy background-geolocation plugin
 // fires a new fix. This applies to the Legacy plugin only; the Adaptive iOS
 // service uses its own native settings. Set to 50m so the GPS wakes less often.
-// The server dedupes live trail points with SERVER_LIVE_TRAIL_FILTER in
+// The server's live trail filter is mirrored in SERVER_LIVE_TRAIL_FILTER in
 // src/lib/breadcrumbSampler.ts.
 const DISTANCE_FILTER_METERS = 50;
 
