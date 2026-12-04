@@ -2,6 +2,11 @@ name: Deploy GitHub Pages
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Publish the site. Untick to only test and build (used to time the pipeline from a branch)."
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -9,10 +14,65 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  # Real deploys queue behind each other; a test-only run never blocks or cancels one.
+  group: ${{ inputs.deploy && 'pages' || format('pages-check-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: "Test: ${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per code area, so a red job names where to look. The list must match
+        # scripts/ci/test-shards.mjs (scripts/ci/test-shards.test.mjs fails if it does not).
+        # Cost: standard runners are free for this public repository. Ten test jobs plus build and
+        # deploy use about three times the runner-minutes of the old single job (each job is rounded
+        # up to a whole minute) to finish about three times sooner. See the pull request that added this.
+        include:
+          - { id: map-location, name: "Map: location" }
+          - { id: map-publishing, name: "Map: publishing and cloaking" }
+          - { id: map-trips, name: "Map: trips" }
+          - { id: map-other, name: "Map: other" }
+          - { id: app-shell, name: "App shell" }
+          - { id: options, name: "Options" }
+          - { id: trips, name: "Trips" }
+          - { id: state-auth-journal, name: "State, auth, journal" }
+          - { id: other-features, name: "Other features" }
+          - { id: core, name: "Core" }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        id: node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22.x"
+
+      - name: Restore dependencies
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          npm install -g npm@11.14.1
+          npm ci
+
+      - name: Test
+        run: |
+          # Resolved first: inside $(...) on the vitest line a failure would be lost,
+          # and an empty list would run every test.
+          files="$(node scripts/ci/test-shards.mjs --files "${{ matrix.id }}")"
+          test -n "$files"
+          npx vitest run --project=node $files
+
   build:
     runs-on: ubuntu-latest
 
@@ -21,43 +81,50 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Node
+        id: node
         uses: actions/setup-node@v6
         with:
           node-version: "22.x"
-          cache: npm
 
-      - name: Use npm 11
-        run: npm install -g npm@11.14.1
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v6
+      - name: Restore dependencies
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install dependencies
-        run: npm ci
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          npm install -g npm@11.14.1
+          npm ci
 
       - name: Lint
         run: npm run lint
-
-      - name: Test
-        run: npm run test:ci
 
       - name: Build
         run: npm run build
         env:
           VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL }}
 
+      - name: Configure Pages
+        if: inputs.deploy
+        uses: actions/configure-pages@v6
+
       - name: Upload Pages artifact
+        if: inputs.deploy
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
+    if: inputs.deploy
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
     runs-on: ubuntu-latest
-    needs: build
+    needs: [test, build]
 
     steps:
       - name: Deploy to GitHub Pages
