@@ -330,6 +330,9 @@ final class NativeLocationPublisher {
     private var networkAvailable: Bool?
     private var publishingPhase = "idle"
     private var storageHealthy = true
+    /// True while the queue file on disk is older than the queue in memory (its last write failed).
+    /// A purge that only exists in memory would be undone by a relaunch, so the write is retried.
+    private var queueFileStale = false
     private var capacityReached = false
     private var recoveryActive = false
     private var recoveryBreadcrumbsDelivered = 0
@@ -564,6 +567,9 @@ final class NativeLocationPublisher {
                 publishingPhase = "storage-error"
                 throw error
             }
+            // A queue write that failed earlier (for example after a purge) is retried before the zones
+            // can change again: otherwise removing the zone and relaunching would bring purged samples back.
+            if queueFileStale { persistSamples() }
             // After the configuration write, so a failed queue write stays reported.
             if zonesChanged { purgeCloakedSamplesLocked() }
             if tagsOnly {
@@ -1171,6 +1177,7 @@ final class NativeLocationPublisher {
             return
         }
         cancelScheduledPublishLocked()
+        if queueFileStale { persistSamples() }
         isPublishing = true
         publishingPhase = recoveryActive ? "syncing" : "healthy"
         let requestGeneration = generation
@@ -1963,7 +1970,9 @@ final class NativeLocationPublisher {
             try persist(samples, to: samplesURL)
             storageHealthy = true
             failureReason = nil
+            queueFileStale = false
         } catch {
+            queueFileStale = true
             storageHealthy = false
             failureReason = "queue-persistence-failed"
             publishingPhase = "storage-error"
