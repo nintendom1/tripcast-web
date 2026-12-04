@@ -80,6 +80,9 @@ import {
   StatusCardConnected,
   BackgroundUploadBar,
   BackgroundSaveRetryToast,
+  ACTIVITY_NOTICE_DELAY_MS,
+  breadcrumbNoticeDelayMs,
+  SustainedNotice,
 } from "../hud";
 import {
   clearNativeRouteRecord,
@@ -6684,19 +6687,26 @@ export default function TripMap({
             if the app build has expired.
           </button>
         ) : null}
-        {role === "traveler" &&
-        ((liveTrailEnabled && isLocationSharing) || nativePublishingState.breadcrumbQueueDepth > 0) ? (
+        <SustainedNotice
+          when={role === "traveler" && ((liveTrailEnabled && isLocationSharing) || nativePublishingState.breadcrumbQueueDepth > 0)}
+          delayMs={breadcrumbNoticeDelayMs(nativePublishingState.phase, nativePublishingState.capacityReached)}
+        >
           <OfflineBreadcrumbNotice
             phase={nativePublishingState.phase}
             breadcrumbCount={nativePublishingState.breadcrumbQueueDepth}
             capacityReached={nativePublishingState.capacityReached}
           />
-        ) : null}
+        </SustainedNotice>
         {role === "traveler" && isLocationSharing && nativeReadinessState.captureReadiness === "degraded" ? (
           <LiveSafetyNotice kind="capture" onRetry={requestNativePublishingRetry} onOpenSettings={openNativeLocationSettings} />
-        ) : role === "traveler" && isLocationSharing && nativeReadinessState.captureReadiness === "ready" && ["disabled", "unsupported", "failed", "ended", "dismissed"].includes(nativeReadinessState.activityStatus) ? (
-          <LiveSafetyNotice kind="activity" onRetry={requestNativePublishingRetry} onOpenSettings={openNativeLocationSettings} />
-        ) : null}
+        ) : (
+          <SustainedNotice
+            when={role === "traveler" && isLocationSharing && nativeReadinessState.captureReadiness === "ready" && ["disabled", "unsupported", "failed", "ended", "dismissed"].includes(nativeReadinessState.activityStatus)}
+            delayMs={ACTIVITY_NOTICE_DELAY_MS}
+          >
+            <LiveSafetyNotice kind="activity" onRetry={requestNativePublishingRetry} onOpenSettings={openNativeLocationSettings} />
+          </SustainedNotice>
+        )}
         {role === "traveler" &&
         currentTrip &&
         ((liveStartGate === "private" && viewingMode === "private") ||
