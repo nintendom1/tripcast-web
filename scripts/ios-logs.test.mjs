@@ -114,6 +114,14 @@ describe("ios-logs --console --seconds", () => {
     expect(() => parseArgs(["--seconds", "60"])).toThrow(/only works with --console/);
   });
 
+  it("parses --debug-log on or off, only with --console", () => {
+    expect(parseArgs(["--console", "--debug-log", "on", "--seconds", "5"])).toMatchObject({ debugLog: "on", seconds: 5 });
+    expect(parseArgs(["--console", "--debug-log", "off"])).toMatchObject({ debugLog: "off" });
+    expect(() => parseArgs(["--console", "--debug-log", "true"])).toThrow(/on or off/);
+    expect(() => parseArgs(["--console", "--debug-log"])).toThrow(/needs a value/);
+    expect(() => parseArgs(["--debug-log", "on"])).toThrow(/only works with --console/);
+  });
+
   const fakeChild = () => {
     const child = new EventEmitter();
     child.kill = vi.fn(() => child.emit("close", null));
@@ -337,6 +345,19 @@ describe("ios-logs main", () => {
     expect(launched).toEqual([
       "devicectl", "device", "process", "launch", "--console", "--terminate-existing", "--device", "D1", "com.tripcast.app",
     ]);
+  });
+
+  it("--debug-log passes the variable to the launch, before the bundle id", async () => {
+    for (const state of ["on", "off"]) {
+      const { runner } = fakeRunner({ devices: [device("D1", "Phone")] });
+      let launched;
+      const { deps } = capture({ runner, runConsole: async args => { launched = args; return 0; } });
+      expect(await main(["--console", "--debug-log", state], deps)).toBe(0);
+      expect(launched).toEqual([
+        "devicectl", "device", "process", "launch", "--console", "--terminate-existing", "--device", "D1",
+        "--environment-variables", `{"TRIPCAST_DEBUG_LOG":"${state}"}`, "com.tripcast.app",
+      ]);
+    }
   });
 
   const GOOD = [entry({ action: "good:one" })];

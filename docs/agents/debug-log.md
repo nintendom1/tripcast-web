@@ -2,14 +2,14 @@
 
 Read when changing debug UI/logging or reproducing a UI bug with logs.
 
-Local logger: Options -> Developer -> Dev Tools. Off by default; persists in `localStorage`. Off: only `error`/`error` with action `react:*`/`global:*` is recorded, one per src, action and title/message per 30 s (`suppressed` count). All else, Retry too, needs it on.
+Local logger: Options -> Developer -> Dev Tools. Off by default; persists in `localStorage`. From the Mac only, `ios:logs -- --console --debug-log on|off` sets it on a Debug iOS build. Off: only `error`/`error` with action `react:*`/`global:*` is recorded, one per src, action and title/message per 30 s (`suppressed` count). All else, Retry too, needs it on.
 
 ## Rules
 
 - Never log tokens, passwords, secrets, API keys, emails, phone numbers, raw typed titles, notes, captions, Convex payloads, or backend responses.
 - Keep redaction and caps: depth 4, arrays 10, strings 200 chars, 1,500 entries, 256 KiB storage (the byte cap may evict first and is the primary bound).
-- Logs stay local unless the user copies or downloads them.
-- Keep "Copy LLM Summary" as the compact artifact for agent conversations.
+- Logs stay local unless copied or downloaded.
+- Keep "Copy LLM Summary" compact, for agent chats.
 
 ## Expected Coverage
 
@@ -21,10 +21,10 @@ Pair each FanMenu/Dock panel-open `log.logInteraction` with `performance.mark("t
 
 ## Map Focus Centering (observability + "teach by dragging")
 
-When a focused pin (mission/journal/story/replay/photo roulette) is moved into view, all triggers route through `src/features/map/focusCoordinate.ts`, which clamps the pin to the **center of the visible band** between the status card and the active bottom sheet. The result is observable through a three-event triad (category `map`):
+When a focused pin (mission/journal/story/replay/photo roulette) is moved into view, all triggers route through `src/features/map/focusCoordinate.ts`, which clamps the pin to the **center of the visible band** between the status card and the active bottom sheet. Three `map` events show the result:
 
 - **`map:camera:focus`** — fired before the move. Carries the full geometry: `viewport`, `topOccluder`, `bottomOccluder` (with `source` selector), `band` ({top,height} in map-local px), `target` screen point, `anchor`, computed `padding`, and `zoom`.
-- **`map:camera:focus:settled`** — fired on the programmatic `moveend`. Reports where the pin **actually** landed: `screen` px, `bandFraction` ({x,y}), and `occluded`. **`bandFraction` is the artifact to read** — `x` is the fraction across the full width, `y` is the fraction down the visible band. Ideal ≈ `{ x: 0.50, y: 0.50 }`. e.g. `{ y: 0.72 }` means the pin sits 72% down the band (too low).
+- **`map:camera:focus:settled`** — fired on the programmatic `moveend`. Reports where the pin **actually** landed: `screen` px, `bandFraction` ({x,y}), and `occluded`. **Read `bandFraction`**: `x` is the fraction across the full width, `y` is the fraction down the visible band. Ideal ≈ `{ x: 0.50, y: 0.50 }`. e.g. `{ y: 0.72 }` means the pin sits 72% down the band (too low).
 - **`map:camera:focus:user-adjust`** — fired if you pan the map within ~8s of a focus. Reports `deltaPx`, `fromBandFraction`, `toBandFraction`, and `impliedAnchor`.
 
 ### SOP: teach the LLM the desired centering
@@ -34,4 +34,4 @@ When a focused pin (mission/journal/story/replay/photo roulette) is moved into v
 3. Copy the single `map:camera:focus:user-adjust` log line and paste it to the LLM.
 4. `impliedAnchor` is the exact tuning target — the LLM updates `ANCHOR` (or a per-trigger anchor) in `focusCoordinate.ts` to match.
 
-Say "land at `bandFraction y: 0.4`", not "a bit higher".
+Say "`bandFraction y: 0.4`", not "a bit higher".

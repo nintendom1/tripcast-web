@@ -715,3 +715,29 @@ describe("subscribe()", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+describe("iOS launch switch", () => {
+  afterEach(() => {
+    delete window.tripcastDebugLaunchSwitch;
+    vi.resetModules();
+  });
+
+  it("records the applied switch, even when it turned logging off, and changes no setting", async () => {
+    for (const value of ["on", "off"]) {
+      localStorage.clear();
+      localStorage.setItem("tripcast.debug.enabled", String(value === "on"));
+      window.tripcastDebugLaunchSwitch = value;
+      vi.resetModules();
+      const fresh = await import("./debugLogger");
+      expect(fresh.getLogs()).toMatchObject([{ action: "debug:launch-switch", details: { value } }]);
+      expect(Object.keys(localStorage).sort()).toEqual(["tripcast.debug.enabled", "tripcast.debug.logs"]);
+    }
+  });
+
+  it("records nothing without the switch", async () => {
+    vi.resetModules();
+    const fresh = await import("./debugLogger");
+    expect(fresh.getLogs()).toEqual([]);
+  });
+});
+
