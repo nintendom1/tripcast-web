@@ -53,6 +53,7 @@ type TripcastConsoleApi = {
 declare global {
   interface Window {
     tripcast?: TripcastConsoleApi;
+    tripcastDebugLaunchSwitch?: unknown;
   }
 }
 
@@ -648,4 +649,11 @@ function buildGpsLlmSummary(entries: DebugEntry[], usageCounterDigest?: string):
   ];
 
   return capSummaryPreservingEnds(lines.join("\n"));
+}
+
+// The iOS Debug build sets the enabled flag itself at launch; this only records that it did.
+// Written directly so that `off` and presets without the "debug" category still show it.
+const launchSwitch = typeof window !== "undefined" ? window.tripcastDebugLaunchSwitch : undefined;
+if (launchSwitch === "on" || launchSwitch === "off") {
+  appendEntry(createEntry("info", "debugLogger", "debug:launch-switch", "debug", { value: launchSwitch }));
 }

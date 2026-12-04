@@ -5,7 +5,8 @@ import { join } from "path";
 import { fileURLToPath } from "url";
 
 // Reads the installed app's Debug Log from an iPhone on cable or the same network, so nobody has to
-// copy-paste logs. Read-only toward the phone apart from the relaunch in `--console`.
+// copy-paste logs. Read-only toward the phone apart from the relaunch in `--console`
+// (which with `--debug-log` also turns the app's Debug Log on or off).
 
 // Same bundle id as scripts/ios-run.mjs (its `appBundleId` is not exported).
 export const DEFAULT_BUNDLE_ID = "com.tripcast.app";
@@ -18,7 +19,7 @@ const SQLITE3 = "/usr/bin/sqlite3";
 
 export const HELP = `ios:logs: read the TripCast Debug Log from a connected iPhone.
   npm run ios:logs [-- --errors] [-- --since <minutes>] [-- --grep <text>] [-- --json]
-                   [-- --device <id>] [-- --bundle <id>] [-- --console [--seconds <n>]]
+                   [-- --device <id>] [-- --bundle <id>] [-- --console [--seconds <n>] [--debug-log on|off]]
 Prints one line per entry: time, level, category, src, action, details (cut to ${DETAILS_LIMIT} chars).
   --errors          only warn and error entries
   --since <minutes> only entries from the last N minutes
@@ -28,6 +29,8 @@ Prints one line per entry: time, level, category, src, action, details (cut to $
   --bundle <id>     app bundle id (default ${DEFAULT_BUNDLE_ID})
   --console         RESTARTS the app and streams its console until Ctrl-C
   --seconds <n>     with --console: stop the stream after n seconds and exit 0
+  --debug-log <v>   with --console: on or off; the relaunched app turns its Debug Log on or off.
+                    It stays that way until changed. Needs a Debug build of the app.
 Needs a development-signed build and a paired device. Exit 1 with a reason on failure.`;
 
 export class LogsError extends Error {}
@@ -59,9 +62,14 @@ export function parseArgs(argv) {
       // The upper bound is the largest delay setTimeout accepts.
       if (!(seconds > 0 && seconds <= 2_147_483)) throw new LogsError("--seconds needs a positive number of seconds.");
       options.seconds = seconds;
+    } else if (arg === "--debug-log") {
+      const state = value(i++, arg);
+      if (state !== "on" && state !== "off") throw new LogsError("--debug-log needs on or off.");
+      options.debugLog = state;
     } else throw new LogsError(`Unknown argument: ${arg}\n${HELP}`);
   }
   if (options.seconds !== undefined && !options.console) throw new LogsError("--seconds only works with --console.");
+  if (options.debugLog !== undefined && !options.console) throw new LogsError("--debug-log only works with --console.");
   return options;
 }
 
@@ -390,8 +398,13 @@ export async function main(argv, deps = {}) {
     if (options.console) {
       const until = options.seconds === undefined ? "until Ctrl-C" : `for ${options.seconds} s`;
       err(`Warning: --console restarts the app on the device and streams its console ${until}.\n`);
+      // The app's DEBUG-only launch hook (ios/App/App/BridgeViewController.swift) reads this variable.
+      const environment = options.debugLog === undefined
+        ? []
+        : ["--environment-variables", JSON.stringify({ TRIPCAST_DEBUG_LOG: options.debugLog })];
       return await runConsole([
-        "devicectl", "device", "process", "launch", "--console", "--terminate-existing", "--device", device.id, options.bundle,
+        "devicectl", "device", "process", "launch", "--console", "--terminate-existing", "--device", device.id,
+        ...environment, options.bundle,
       ], { seconds: options.seconds });
     }
     const all = await readDebugLogs(runner, tempDir, device, options.bundle, delay);

@@ -384,6 +384,7 @@ location manager controls that behavior.
 
 1. Open Traveler Options → Developer → Dev Tools.
 2. Enable Debug Logging, select **GPS Trace**, enable location redaction, and clear old logs.
+   (`ios:logs -- --console --debug-log on` can do only the enabling; do the rest in Dev Tools.)
 3. Start LIVE and confirm watcher-start, callback, and publish-acknowledgement entries.
 4. Run detached from Xcode, lock the phone, remain stationary long enough to reproduce the stall,
    then move at least 500 m without opening TripCast or another navigation app.
@@ -423,6 +424,7 @@ npm run ios:logs                          # the app's Debug Log, newest origin, 
 npm run ios:logs -- --errors --since 60   # warn/error from the last hour; also --grep <text>, --json
 npm run ios:logs -- --console             # RESTARTS the app and streams its console until Ctrl-C
 npm run ios:logs -- --console --seconds 60   # the same, stops by itself and exits 0
+npm run ios:logs -- --console --seconds 5 --debug-log on   # or off; restarts and sets the Debug Log switch
 ```
 
 Needs a development-signed build (`npm run ios:run`) and a paired iPhone on cable or the same network;
@@ -445,6 +447,9 @@ npm run ios:logs -- --errors --since 10        # warn/error from the last 10 min
 Add `--device <device-id>` to the `ios:logs` lines when several devices are listed. An agent cannot
 tap the UI or unlock the phone: ask the owner to unlock it and to do any interaction under test.
 With Dev Tools logging off, the Debug Log records only errors, so an empty result proves little.
+Turn it on without tapping: `npm run ios:logs -- --console --seconds 60 --debug-log on`, and run
+again with `off` afterwards (the setting persists). Both restart the app and log `debug:launch-switch`.
+This is local only (Mac to a paired device) and works only on a Debug build of the app.
 
 ## Notes
 
