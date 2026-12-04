@@ -3308,6 +3308,7 @@ describe("TripMap browser fix gate (LIVE off)", () => {
       send(INSIDE);
       expect(screen.getByRole("button", { name: /start sharing live location/i })).toBeInTheDocument();
       expect(updateTravelerLocation).not.toHaveBeenCalled();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
     }
 
     async function runResumeScenario(send: (f: Fix) => void) {
@@ -3340,8 +3341,9 @@ describe("TripMap browser fix gate (LIVE off)", () => {
       });
       setupQueries(liveTrailOn);
       withCloakingPin();
-      render(<TripMap token="test-token" role="traveler" />);
+      const view = render(<TripMap token="test-token" role="traveler" />);
       expect(watchers.length).toBeGreaterThan(0);
+      return view;
     }
 
     async function mountNativeLive() {
@@ -3366,6 +3368,57 @@ describe("TripMap browser fix gate (LIVE off)", () => {
       if (!onFix) deliver(f);
       else act(() => onFix({ lat: f.lat, lon: f.lon, accuracy: f.accuracy, at: Date.now() } as never));
     };
+
+    function stopLive() {
+      fireEvent.click(screen.getByRole("button", { name: /sharing live location/i }));
+      expect(screen.getByRole("button", { name: /start sharing live location/i })).toBeInTheDocument();
+    }
+
+    it("Stop inside a zone sends no trail point", async () => {
+      await mountBrowserLive();
+      browserSend(START);
+      startLive();
+      browserSend(INSIDE);
+      stopLive();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+    });
+
+    it("Stop outside a zone sends the closing trail point", async () => {
+      await mountBrowserLive();
+      browserSend(START);
+      startLive();
+      stopLive();
+      expect(recordLiveTrailSample).toHaveBeenCalledWith(
+        expect.objectContaining({ token: "test-token", lat: START.lat, lon: START.lon }),
+      );
+    });
+
+    it("Live turned on with an in-zone position from the launch probe sends nothing", async () => {
+      geolocationGetCurrentPosition.mockImplementationOnce((onSuccess) => {
+        onSuccess({ coords: { latitude: INSIDE.lat, longitude: INSIDE.lon, accuracy: INSIDE.accuracy } });
+      });
+      await mountBrowserLive();
+      fireEvent.click(screen.getByRole("button", { name: /start sharing live location/i }));
+
+      expect(screen.getByRole("button", { name: /stop sharing live location/i })).toBeInTheDocument();
+      expect(updateTravelerLocation).not.toHaveBeenCalled();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+    });
+
+    it("Stop sends no trail point after a pin is added over the last fix", async () => {
+      const { rerender } = await mountBrowserLive();
+      browserSend(START);
+      startLive();
+      const base = (vi.mocked(convexReact.useQuery) as any).getMockImplementation();
+      (vi.mocked(convexReact.useQuery) as any).mockImplementation((query: unknown, args: unknown) =>
+        query === tripcastApi.cloakingPins.travelerListCloakingPins
+          ? [{ _id: "pin-2", _creationTime: 2, lat: START.lat, lon: START.lon, radiusMeters: RADIUS, createdAt: 2, updatedAt: 2 }]
+          : base(query, args),
+      );
+      rerender(<TripMap token="test-token" role="traveler" />);
+      stopLive();
+      expect(recordLiveTrailSample).not.toHaveBeenCalled();
+    });
 
     it("browser fix inside a zone publishes no location or trail sample and shuts Live off", async () => {
       await mountBrowserLive();

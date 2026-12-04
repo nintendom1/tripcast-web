@@ -4126,6 +4126,15 @@ export default function TripMap({
   const browserWatcherEnabled =
     !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable());
 
+  // Reads only the pins ref, so it is stable.
+  const isInsideCloakingZone = useCallback(
+    (lat: number, lon: number) =>
+      cloakingPinsRef.current.some(
+        (pin) => distanceMeters({ lat, lon }, { lat: pin.lat, lon: pin.lon }) <= pin.radiusMeters,
+      ),
+    [],
+  );
+
   // Track location for Travelers. On a native (Capacitor) build, use the
   // background-capable watcher when "Live" is ON; otherwise fall back to
   // the foreground-only browser API to show the local GPS dot without
@@ -4142,14 +4151,6 @@ export default function TripMap({
 
     lastLocationFixAtRef.current = Date.now();
     setLocationStale(false);
-
-    const isInsideCloakingZone = (lat: number, lon: number) => {
-      const pins = cloakingPinsRef.current;
-      return (
-        pins.length > 0 &&
-        pins.some((pin) => distanceMeters({ lat, lon }, { lat: pin.lat, lon: pin.lon }) <= pin.radiusMeters)
-      );
-    };
 
     // Zone membership and its timers (entry time, toast, auto shut-off) follow every valid
     // browser fix, including ones the display gate rejects. Returns true while inside a zone.
@@ -4922,10 +4923,14 @@ export default function TripMap({
     // Symmetric to the start-side forced emit: capture a closing breadcrumb at
     // the current position before tearing down sampler state, so the trail's
     // tail reflects where the user actually stopped sharing.
+    // Never while inside a cloaking zone, nor for a position inside one: the flag only follows
+    // watcher fixes, so it misses the launch probe and pins that arrived after the last fix.
     if (
+      !insideCloakingZoneRef.current &&
       liveTrailEnabledRef.current &&
       liveTrailCanRecordRef.current &&
       livePosition &&
+      !isInsideCloakingZone(livePosition.lat, livePosition.lon) &&
       !(isAdaptiveNativeTrackingActive() && isNativePublishingReady())
     ) {
       publishLiveTrailSample(livePosition, livePosition.accuracy, true);
@@ -4971,7 +4976,7 @@ export default function TripMap({
     setLiveSharingEnabled(true);
     // The raw latest fix, not the displayed one: with LIVE off the display can be behind it.
     const resumePosition = livePositionRef.current ?? livePosition;
-    if (resumePosition) {
+    if (resumePosition && !isInsideCloakingZone(resumePosition.lat, resumePosition.lon)) {
       publishTravelerLocation(resumePosition, resumePosition.accuracy);
       if (liveTrailEnabledRef.current && liveTrailCanRecordRef.current) {
         publishLiveTrailSample(resumePosition, resumePosition.accuracy, true);
