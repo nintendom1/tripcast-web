@@ -3222,7 +3222,9 @@ export default function TripMap({
         // Today's position is the shared trip's: a trip opened privately picks its location on the map instead.
         // The raw latest fix: with LIVE off the displayed position can be a few metres behind it.
         const checkInPosition = livePositionRef.current ?? livePosition;
-        if (checkInPosition && showsLiveTraveler) {
+        // Never preselect inside a cloaking zone, or while the zones are still unknown.
+        if (checkInPosition && showsLiveTraveler && cloakZonesKnownRef.current
+          && !isInsideCloakingZone(checkInPosition.lat, checkInPosition.lon)) {
           log.logInteraction("coordinate:picked", {
             lat: checkInPosition.lat,
             lon: checkInPosition.lon,
