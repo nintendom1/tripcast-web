@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "fs";
-import { homedir } from "os";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "fs";
+import { homedir, tmpdir } from "os";
 import { join, resolve } from "path";
 import { spawnSync } from "child_process";
 import {
@@ -8,6 +8,7 @@ import {
   restoreProvisioningProfiles,
   verifyEmbeddedProvisioningProfiles,
 } from "./ios-profile-refresh.mjs";
+import { parseDeviceList, resolveTargetUdid } from "./ios-logs.mjs";
 
 const envFile = join(process.cwd(), ".env.capacitor.local");
 const workspace = "App.xcworkspace";
@@ -43,6 +44,7 @@ if (options.list) {
 
 const teamId = process.env.DEVELOPMENT_TEAM;
 const buildsForSimulator = options.virtual || isSimulatorTarget(options.target);
+if (options.target && !buildsForSimulator) options.target = resolveDeviceTarget(options.target);
 const configuration = options.configuration ?? "Debug";
 const scheme = options.scheme ?? "App";
 const derivedDataPath = resolve("ios", "App", "DerivedData", "ios-run");
@@ -250,6 +252,26 @@ function isSimulatorTarget(target) {
   }
 }
 
+function resolveDeviceTarget(target) {
+  const tempDir = mkdtempSync(join(tmpdir(), "tripcast-ios-run-"));
+  try {
+    const jsonPath = join(tempDir, "devices.json");
+    spawnSync("xcrun", ["devicectl", "list", "devices", "--json-output", jsonPath], { stdio: "ignore", timeout: 60_000 });
+    let devices = [];
+    try {
+      devices = parseDeviceList(JSON.parse(readFileSync(jsonPath, "utf8")));
+    } catch {
+      console.log("Could not list devices with devicectl; using --target as given.");
+    }
+    return resolveTargetUdid(devices, target);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 function readLocalProjectTeamIds() {
   const projectFile = join(nativeProjectDir, "App.xcodeproj", "project.pbxproj");
   if (!existsSync(projectFile)) return [];
@@ -289,7 +311,7 @@ Builds the Capacitor web app, syncs iOS, builds the native app with
 -allowProvisioningUpdates, then deploys with native-run.
 
 Options:
-  --target <id>              Deploy to a specific iOS device or simulator.
+  --target <id>              Deploy to a specific iOS device (UDID or devicectl identifier) or simulator.
   --list                     List native-run iOS targets and exit.
   --json                     Output JSON with --list.
   --device                   Prefer a physical iOS device.
