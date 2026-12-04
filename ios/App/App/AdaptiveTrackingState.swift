@@ -91,7 +91,9 @@ enum AdaptiveTrackingState: CaseIterable {
             return inPreciseMode ? Transition(state: .precise, effects: []) : unchanged
         case .systemPaused:
             guard inPreciseMode else { return unchanged }
-            if !context.highFrequency, context.hasAnchor { return enterPowerSaving }
+            // Only `precise` has a fresh fix. Before one arrives the anchor may be where the phone
+            // already left, and a wake region centred there might never fire.
+            if state == .precise, !context.highFrequency, context.hasAnchor { return enterPowerSaving }
             return Transition(state: .pausedBySystem, effects: [.startStandardUpdates, .scheduleStationaryTimer])
         case .systemResumed:
             if state == .powerSaving {

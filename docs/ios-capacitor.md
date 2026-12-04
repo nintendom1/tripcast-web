@@ -202,9 +202,9 @@ then restores normal precise settings. Calibration temporarily holds precise, hi
 tracking.
 
 Automatic Core Location pausing is enabled. When iOS pauses a precise session, TripCast enters
-Power saving with the last precise fix as its anchor. During high-frequency tracking, or before
-there is an anchor, it restarts standard updates instead. The states and transitions are defined in
-`AdaptiveTrackingState.swift`.
+Power saving with the last precise fix as its anchor. During high-frequency tracking, before there
+is an anchor, or while still waiting for a fresh precise fix, it restarts standard updates instead.
+The states and transitions are defined in `AdaptiveTrackingState.swift`.
 
 Adaptive tracking uses the app's `location` background mode, Always authorization, and
 `CLLocationManager.allowsBackgroundLocationUpdates`; it does not create a

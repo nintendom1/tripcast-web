@@ -42,6 +42,7 @@ final class AdaptiveTrackingStateTests: XCTestCase {
             Transition(state: state, effects: effects)
         }
         let pausedScheduled = same(.pausedBySystem, [.scheduleStationaryTimer])
+        let restarted = same(.pausedBySystem, [.startStandardUpdates, .scheduleStationaryTimer])
         // Columns: off, acquiringFix, precise, powerSaving, pausedBySystem.
         let table: [Event: [Transition]] = [
             .start: [enterPrecise, reenterPrecise, reenterPrecise, enterPrecise, enterPrecise],
@@ -52,7 +53,7 @@ final class AdaptiveTrackingStateTests: XCTestCase {
             .highFrequencyChanged: [same(.off), same(.acquiringFix, [.scheduleStationaryTimer]),
                                     same(.precise, [.scheduleStationaryTimer]), same(.powerSaving), pausedScheduled],
             .freshFix: [same(.off), same(.precise), same(.precise), same(.powerSaving), same(.precise)],
-            .systemPaused: [same(.off), enterPowerSaving, enterPowerSaving, same(.powerSaving), enterPowerSaving],
+            .systemPaused: [same(.off), restarted, enterPowerSaving, same(.powerSaving), restarted],
             .systemResumed: [same(.off), same(.acquiringFix), same(.precise),
                              same(.powerSaving, [.stopStandardUpdates]), same(.acquiringFix)],
             .stop: Array(repeating: stopped, count: 5)
@@ -93,6 +94,16 @@ final class AdaptiveTrackingStateTests: XCTestCase {
         }
     }
 
+    func testPauseBeforeAFreshFixRestartsInsteadOfTrustingTheStaleAnchor() {
+        for state in [State.acquiringFix, .pausedBySystem] {
+            XCTAssertEqual(
+                next(state, .systemPaused, hasAnchor: true),
+                Transition(state: .pausedBySystem, effects: [.startStandardUpdates, .scheduleStationaryTimer]),
+                "\(state)"
+            )
+        }
+    }
+
     func testStationaryNeverEntersPowerSavingWhileHighFrequencyOrWithoutAnchor() {
         XCTAssertEqual(next(.precise, .stationary, highFrequency: true), Transition(state: .precise, effects: []))
         XCTAssertEqual(
@@ -101,16 +112,15 @@ final class AdaptiveTrackingStateTests: XCTestCase {
         )
     }
 
-    /// From every state some event leaves standard updates running (or already running).
+    /// From every state some event starts standard updates or arms the wake monitors.
     func testEveryStateHasAPathBackToFixes() {
         for state in State.allCases {
-            let delivers = Event.allCases.contains { event in
+            let recovers = Event.allCases.contains { event in
                 let result = next(state, event)
-                guard result.state != .off, result.state != .powerSaving else { return false }
-                return result.effects.contains(.startStandardUpdates)
-                    || state == .acquiringFix || state == .precise
+                return result.state != .off
+                    && (result.effects.contains(.startStandardUpdates) || result.effects.contains(.armWakeMonitors))
             }
-            XCTAssertTrue(delivers, "\(state)")
+            XCTAssertTrue(recovers, "\(state)")
         }
     }
 }
