@@ -18,7 +18,7 @@ const SQLITE3 = "/usr/bin/sqlite3";
 
 export const HELP = `ios:logs: read the TripCast Debug Log from a connected iPhone.
   npm run ios:logs [-- --errors] [-- --since <minutes>] [-- --grep <text>] [-- --json]
-                   [-- --device <id>] [-- --bundle <id>] [-- --console]
+                   [-- --device <id>] [-- --bundle <id>] [-- --console [--seconds <n>]]
 Prints one line per entry: time, level, category, src, action, details (cut to ${DETAILS_LIMIT} chars).
   --errors          only warn and error entries
   --since <minutes> only entries from the last N minutes
@@ -27,6 +27,7 @@ Prints one line per entry: time, level, category, src, action, details (cut to $
   --device <id>     device identifier, UDID or name (needed when several are connected)
   --bundle <id>     app bundle id (default ${DEFAULT_BUNDLE_ID})
   --console         RESTARTS the app and streams its console until Ctrl-C
+  --seconds <n>     with --console: stop the stream after n seconds and exit 0
 Needs a development-signed build and a paired device. Exit 1 with a reason on failure.`;
 
 export class LogsError extends Error {}
@@ -53,12 +54,22 @@ export function parseArgs(argv) {
       const minutes = Number(value(i++, arg));
       if (!Number.isFinite(minutes) || minutes <= 0) throw new LogsError("--since needs a positive number of minutes.");
       options.since = minutes;
+    } else if (arg === "--seconds") {
+      const seconds = Number(value(i++, arg));
+      // The upper bound is the largest delay setTimeout accepts.
+      if (!(seconds > 0 && seconds <= 2_147_483)) throw new LogsError("--seconds needs a positive number of seconds.");
+      options.seconds = seconds;
     } else throw new LogsError(`Unknown argument: ${arg}\n${HELP}`);
   }
+  if (options.seconds !== undefined && !options.console) throw new LogsError("--seconds only works with --console.");
   return options;
 }
 
-/** Devices from `devicectl list devices --json-output`; `connected` is the tunnel state. */
+/**
+ * Devices from `devicectl list devices --json-output`. `usable` also covers a paired phone whose
+ * tunnel is closed ("available (paired)"): the next devicectl command opens it. An unreachable one
+ * reports tunnelState "unavailable". Watches and TVs are never usable.
+ */
 export function parseDeviceList(json) {
   const devices = json?.result?.devices ?? [];
   return devices.map(device => ({
@@ -66,8 +77,25 @@ export function parseDeviceList(json) {
     udid: device.hardwareProperties?.udid,
     name: device.deviceProperties?.name ?? "",
     model: device.hardwareProperties?.marketingName ?? "",
-    connected: device.connectionProperties?.tunnelState === "connected",
+    usable: (device.hardwareProperties?.platform ?? "iOS") === "iOS" && (
+      device.connectionProperties?.tunnelState === "connected" ||
+      (device.connectionProperties?.tunnelState === "disconnected" &&
+        device.connectionProperties?.pairingState === "paired")),
   }));
+}
+
+/**
+ * The hardware UDID (what xcodebuild and native-run take) for a `--target` that may be either the
+ * UDID or the CoreDevice identifier `devicectl list devices` prints. Unknown targets pass through.
+ */
+export function resolveTargetUdid(devices, target) {
+  const wanted = target.toLowerCase();
+  const match = devices.find(d => [d.udid, d.id].some(id => id?.toLowerCase() === wanted));
+  if (!match) return target;
+  if (!match.udid) {
+    throw new LogsError(`devicectl reports no hardware UDID for ${target}; unlock and reconnect the iPhone, then pass the UDID from \`npm run ios:run -- --list\`.`);
+  }
+  return match.udid;
 }
 
 /**
@@ -190,11 +218,24 @@ export function defaultRunner(file, args, { timeoutMs = TIMEOUT_MS } = {}) {
   });
 }
 
-function defaultConsole(args) {
+/** Streams until devicectl exits, or for `seconds` (then resolves 0). */
+export function defaultConsole(args, { seconds, spawnChild = spawn } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn("xcrun", args, { stdio: "inherit" });
-    child.on("error", reject);
-    child.on("close", code => resolve(code ?? 0));
+    const child = spawnChild("xcrun", args, { stdio: "inherit" });
+    let timedOut = false;
+    // SIGKILL: devicectl forwards catchable signals to the app, which should keep running.
+    const timer = seconds === undefined ? undefined : setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, seconds * 1000);
+    child.on("error", error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", code => {
+      clearTimeout(timer);
+      resolve(timedOut ? 0 : code ?? 0);
+    });
   });
 }
 
@@ -239,7 +280,7 @@ export async function chooseDevice(runner, tempDir, deviceFlag) {
   } catch {
     throw new LogsError(`Could not list devices (devicectl exit ${listed.status}). ${(listed.stderr ?? "").trim()}`.trim());
   }
-  const connected = devices.filter(device => device.connected);
+  const connected = devices.filter(device => device.usable);
   if (deviceFlag) {
     const match = connected.find(d => [d.id, d.udid, d.name].includes(deviceFlag));
     if (!match) {
@@ -248,7 +289,7 @@ export async function chooseDevice(runner, tempDir, deviceFlag) {
     return match;
   }
   if (connected.length === 0) {
-    throw new LogsError("No iPhone connected. Plug it in (or join the same network), unlock it and trust this Mac.");
+    throw new LogsError("No iPhone connected. Plug it in (or join the same network), unlock it and trust this Mac; `xcrun devicectl list devices` should show it as connected or available (paired).");
   }
   if (connected.length > 1) {
     throw new LogsError(`Several devices are connected; pass --device <id>:\n${describeDevices(connected)}`);
@@ -347,10 +388,11 @@ export async function main(argv, deps = {}) {
     onInterrupt(cleanup);
     const device = await chooseDevice(runner, tempDir, options.device);
     if (options.console) {
-      err("Warning: --console restarts the app on the device and streams its console until Ctrl-C.\n");
+      const until = options.seconds === undefined ? "until Ctrl-C" : `for ${options.seconds} s`;
+      err(`Warning: --console restarts the app on the device and streams its console ${until}.\n`);
       return await runConsole([
         "devicectl", "device", "process", "launch", "--console", "--terminate-existing", "--device", device.id, options.bundle,
-      ]);
+      ], { seconds: options.seconds });
     }
     const all = await readDebugLogs(runner, tempDir, device, options.bundle, delay);
     const entries = filterEntries(all, { ...options, nowMs });

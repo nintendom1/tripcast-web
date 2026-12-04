@@ -10,11 +10,13 @@ import {
   LOG_KEY,
   debugLogsSql,
   decodeHexUtf16le,
+  defaultConsole,
   filterEntries,
   formatLine,
   installCleanupHooks,
   main,
   parseArgs,
+  parseDeviceList,
   parseFileListing,
   parseLogHex,
   pickNewestOrigin,
@@ -82,6 +84,63 @@ describe("ios-logs parsing", () => {
     expect(() => parseArgs(["--nope"])).toThrow(/Unknown argument/);
     expect(() => parseArgs(["--since", "0"])).toThrow(/positive/);
     expect(parseArgs(["--errors", "--since", "30", "--grep", "x"])).toMatchObject({ errors: true, since: 30, grep: "x" });
+  });
+});
+
+describe("ios-logs device selection", () => {
+  const usable = (connectionProperties, platform = "iOS") => parseDeviceList({
+    result: { devices: [{ identifier: "D1", hardwareProperties: { platform }, connectionProperties }] },
+  })[0].usable;
+
+  it("accepts a paired, available phone whose tunnel is closed", () => {
+    expect(usable({ pairingState: "paired", tunnelState: "disconnected" })).toBe(true);
+    expect(usable({ pairingState: "paired", tunnelState: "connected" })).toBe(true);
+  });
+
+  it("refuses unpaired and unavailable devices, and non-iOS ones", () => {
+    expect(usable({ pairingState: "unpaired", tunnelState: "disconnected" })).toBe(false);
+    expect(usable({ pairingState: "paired", tunnelState: "unavailable" })).toBe(false);
+    expect(usable({ pairingState: "paired", tunnelState: "disconnected" }, "watchOS")).toBe(false);
+  });
+});
+
+describe("ios-logs --console --seconds", () => {
+  it("parses a positive number, only with --console", () => {
+    expect(parseArgs(["--console", "--seconds", "60"])).toMatchObject({ console: true, seconds: 60 });
+    for (const bad of ["0", "-1", "soon", "1e12"]) {
+      expect(() => parseArgs(["--console", "--seconds", bad])).toThrow(/positive/);
+    }
+    expect(() => parseArgs(["--console", "--seconds"])).toThrow(/needs a value/);
+    expect(() => parseArgs(["--seconds", "60"])).toThrow(/only works with --console/);
+  });
+
+  const fakeChild = () => {
+    const child = new EventEmitter();
+    child.kill = vi.fn(() => child.emit("close", null));
+    return child;
+  };
+
+  it("kills the stream after n seconds and resolves 0", async () => {
+    vi.useFakeTimers();
+    try {
+      const child = fakeChild();
+      const done = defaultConsole([], { seconds: 60, spawnChild: () => child });
+      vi.advanceTimersByTime(59_999);
+      expect(child.kill).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+      expect(await done).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the exit code of a stream that ends by itself", async () => {
+    const child = fakeChild();
+    const done = defaultConsole([], { seconds: 60, spawnChild: () => child });
+    child.emit("close", 3);
+    expect(await done).toBe(3);
+    expect(child.kill).not.toHaveBeenCalled();
   });
 });
 

@@ -422,6 +422,7 @@ git add assets/ ios/App/App/Assets.xcassets   # commit sources + generated icons
 npm run ios:logs                          # the app's Debug Log, newest origin, one line per entry
 npm run ios:logs -- --errors --since 60   # warn/error from the last hour; also --grep <text>, --json
 npm run ios:logs -- --console             # RESTARTS the app and streams its console until Ctrl-C
+npm run ios:logs -- --console --seconds 60   # the same, stops by itself and exits 0
 ```
 
 Needs a development-signed build (`npm run ios:run`) and a paired iPhone on cable or the same network;
@@ -429,6 +430,21 @@ use `--device <id>` when several are connected. The whole local-storage database
 sign-in token) is copied to a temp directory during the run and deleted on exit; only `tripcast.debug.*`
 keys are read from it. Server errors are read with `npx convex logs --prod` in `tripcast-backend`
 (owner approval needed).
+
+### Agent device check
+
+Install the current branch on the plugged-in iPhone and check it, from `tripcast-web`:
+
+```bash
+xcrun devicectl list devices                   # phone must be "connected" or "available (paired)"
+npm run ios:run -- --target <device-id>        # Identifier column or hardware UDID
+npm run ios:logs -- --console --seconds 60     # restarts the app, streams for 60 s
+npm run ios:logs -- --errors --since 10        # warn/error from the last 10 minutes
+```
+
+Add `--device <device-id>` to the `ios:logs` lines when several devices are listed. An agent cannot
+tap the UI or unlock the phone: ask the owner to unlock it and to do any interaction under test.
+With Dev Tools logging off, the Debug Log records only errors, so an empty result proves little.
 
 ## Notes
 
