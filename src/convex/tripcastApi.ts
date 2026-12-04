@@ -160,6 +160,8 @@ export type TravelerLocation = {
   isSharing: true;
   /** Set while the Traveler is parked; the location stays fresh for 12 hours after it. */
   parkedAt?: number;
+  /** Last moment the server still treats this position as fresh; hide the marker locally once this time has passed. */
+  freshUntil?: number;
 } | null;
 
 export type LiveTrailSample = {
@@ -435,7 +437,7 @@ export type RouteVoteSummary = {
 };
 
 export type RouteVoteMapOverlay = {
-  travelerLocation: { lat: number; lon: number } | null;
+  travelerLocation: { lat: number; lon: number; freshUntil?: number } | null;
   coordinateOptions: Array<{
     optionId: string;
     title: string;
