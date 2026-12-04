@@ -84,6 +84,8 @@ describe("nativeLocationManager", () => {
     // @ts-expect-error accessing private for test
     nativeLocationManager.publishingConfigurationPromise = null;
     // @ts-expect-error accessing private for test
+    nativeLocationManager.hasAttemptedAlreadyStartedRecovery = false;
+    // @ts-expect-error accessing private for test
     nativeLocationManager.syncPromise = Promise.resolve();
   });
 
@@ -113,6 +115,65 @@ describe("nativeLocationManager", () => {
 
     expect(mocks.stop).toHaveBeenCalledTimes(1);
     expect(mocks.adaptiveStop).toHaveBeenCalledWith({ pendingSamples: "preserve" });
+  });
+
+  it("runs a second ALREADY_STARTED recovery after a stop and a new start", async () => {
+    const onError = vi.fn();
+    nativeLocationManager.addWatcher({ distanceFilter: 10 }, vi.fn(), onError);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    mocks.start.mock.calls[0][1](undefined, { code: "ALREADY_STARTED" });
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+
+    await nativeLocationManager.explicitStop();
+    nativeLocationManager.addWatcher({ distanceFilter: 5 }, vi.fn(), onError);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    const startsBefore = mocks.start.mock.calls.length;
+    mocks.start.mock.calls[startsBefore - 1][1](undefined, { code: "ALREADY_STARTED" });
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+
+    expect(mocks.start).toHaveBeenCalledTimes(startsBefore + 1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("recovers once per start attempt and then surfaces a repeated ALREADY_STARTED", async () => {
+    const onError = vi.fn();
+    nativeLocationManager.addWatcher({ distanceFilter: 10 }, vi.fn(), onError);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    const error = { code: "ALREADY_STARTED" };
+    mocks.start.mock.calls[0][1](undefined, error);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+
+    mocks.start.mock.calls[1][1](undefined, error);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+
+    expect(mocks.start).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledWith(error);
+  });
+
+  it("re-arms ALREADY_STARTED recovery once a location proves the start worked", async () => {
+    const onError = vi.fn();
+    nativeLocationManager.addWatcher({ distanceFilter: 10 }, vi.fn(), onError);
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    mocks.start.mock.calls[0][1](undefined, { code: "ALREADY_STARTED" });
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+    mocks.start.mock.calls[1][1]({ latitude: 1, longitude: 2, accuracy: 5 });
+    mocks.start.mock.calls[1][1](undefined, { code: "ALREADY_STARTED" });
+    // @ts-expect-error accessing private for test
+    await nativeLocationManager.syncPromise;
+
+    expect(mocks.start).toHaveBeenCalledTimes(3);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it("reads cached publishing readiness before verification completes", async () => {
