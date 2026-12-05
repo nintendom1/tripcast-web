@@ -1398,6 +1398,8 @@ export default function TripMap({
   const mapFailureStatsRef = useRef(createMapFailureStats());
   const mapLoadedRef = useRef(false);
   const didInitialCenterRef = useRef(false);
+  // One-shot: the first local GPS fix may still turn Follow on. Outlives the pin fallback centering above.
+  const autoFollowAllowedRef = useRef(true);
   // The viewed trip the camera still has to move to after a view change (null once done or cancelled by the user).
   const pendingTripCameraRef = useRef<string | null>(null);
   const didLaunchFixRef = useRef(false);
@@ -1605,17 +1607,24 @@ export default function TripMap({
   // Opening a replay control (speed/date) pauses playback; if it was playing when the
   // control opened, resume it once the control closes. Captured at open time.
   const replayResumeAfterControlRef = useRef(false);
-  const stopFollowing = useCallback(() => {
-    setIsFollowing(false);
+  // Deliberate navigation: launch centering and auto-follow no longer own the camera.
+  const supersedeLaunchCamera = useCallback(() => {
+    didInitialCenterRef.current = true;
+    autoFollowAllowedRef.current = false;
   }, []);
+  const stopFollowing = useCallback(() => {
+    supersedeLaunchCamera();
+    setIsFollowing(false);
+  }, [supersedeLaunchCamera]);
   // Follow drop triggered by a map pan/zoom gesture (not a sheet/nav action).
   // Stamps the time so the lifecycle handler can tell an accidental
   // swipe-away pan from a deliberate one and restore follow on resume.
   const stopFollowingFromGesture = useCallback(() => {
     if (isFollowingRef.current) lastGestureUnfollowAtRef.current = Date.now();
     pendingTripCameraRef.current = null;
+    supersedeLaunchCamera();
     setIsFollowing(false);
-  }, []);
+  }, [supersedeLaunchCamera]);
   const canWrite = role === "traveler";
   const { resolvedMapBase, resolvedTheme } = useTheme();
   const routeLineColor = resolvedTheme === "constellation" ? "#ffd86a" : "#444444";
@@ -4068,12 +4077,8 @@ export default function TripMap({
     if (didInitialCenterRef.current) return;
     if (!mapInstance) return;
     let center: [number, number] | null = null;
-    let followAtLaunch = false;
     if (role === "traveler" && livePosition && showsLiveTraveler) {
       center = [livePosition.lon, livePosition.lat];
-      // Lock onto the Traveler's GPS from launch; the follow effect eases the
-      // camera in to zoom 14 on the next fix (launch jumpTo stays at zoom 11).
-      followAtLaunch = true;
     } else if (role === "follower" && isFiniteRouteCoordinate(storedTravelerLocation)) {
       center = [storedTravelerLocation.lon, storedTravelerLocation.lat];
     } else {
@@ -4081,9 +4086,20 @@ export default function TripMap({
     }
     if (!center) return;
     mapInstance.jumpTo({ center, zoom: 11 });
-    if (followAtLaunch) setIsFollowing(true);
     didInitialCenterRef.current = true;
   }, [mapInstance, livePosition, storedTravelerLocation, rawCheckpoints, role, showsLiveTraveler]);
+
+  // Lock onto the Traveler's GPS at the first fix, even one that arrives after the pin fallback; the follow effect
+  // eases the camera in to zoom 14. A Follower, private trip or Replay view ends the chance.
+  useEffect(() => {
+    if (role !== "traveler" || !showsLiveTraveler || replayActive || finaleReplayActive) {
+      autoFollowAllowedRef.current = false;
+      return;
+    }
+    if (!autoFollowAllowedRef.current || !mapInstance || !livePosition) return;
+    autoFollowAllowedRef.current = false;
+    setIsFollowing(true);
+  }, [mapInstance, livePosition, role, showsLiveTraveler, replayActive, finaleReplayActive]);
 
   // Browser-watcher gate. True whenever the foreground browser watch is the
   // *active* path — i.e. LIVE is off (display-only GPS dot) OR LIVE is on
