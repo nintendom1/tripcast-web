@@ -215,8 +215,8 @@ describe("AiAgentsPanel", () => {
   });
 
   it.each([
-    [{ dayToolCalls: 400 }, "Today's limit. Frees up at 00:00 UTC."],
-    [{ toolCalls: 6000 }, "Month's limit. Frees up on 1 Jan, 00:00 UTC."],
+    [{ dayToolCalls: 400 }, "Tool calls: Today's limit. Frees up at 00:00 UTC."],
+    [{ toolCalls: 6000 }, "Tool calls: Month's limit. Frees up on 1 Jan, 00:00 UTC."],
     [{ dayWrites: 100 }, "Writes: Today's limit. Frees up at 00:00 UTC."],
     [{ protocolRequests: 1500 }, "Protocol requests: Month's limit. Frees up on 1 Jan, 00:00 UTC."],
   ])("badges a reached limit: %o", (over, line) => {

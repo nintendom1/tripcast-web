@@ -22,7 +22,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 
 // The allowance shared by all agents. The list query returns counts only, so the limits are repeated here.
 const POOL_LIMITS = [
-  { prefix: "", monthKey: "toolCalls", dayKey: "dayToolCalls", month: 6000, daily: 200, dayMax: 400 },
+  { prefix: "Tool calls: ", monthKey: "toolCalls", dayKey: "dayToolCalls", month: 6000, daily: 200, dayMax: 400 },
   { prefix: "Writes: ", monthKey: "writes", dayKey: "dayWrites", month: 1500, daily: 50, dayMax: 100 },
   { prefix: "Protocol requests: ", monthKey: "protocolRequests", dayKey: "dayProtocolRequests", month: 1500, daily: 50, dayMax: 100 },
 ] as const;
