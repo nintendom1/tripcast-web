@@ -180,6 +180,7 @@ describe("TripMap location marker", () => {
         lat: 47.62,
         lon: -122.34,
         accuracy: 9,
+        clientSampleId: expect.any(String),
       });
     });
     expect(recordLiveTrailSample).not.toHaveBeenCalled();

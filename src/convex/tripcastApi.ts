@@ -1996,7 +1996,7 @@ export const tripcastApi = {
     updateTravelerLocation: (anyApi as any).routeVotes.updateTravelerLocation as FunctionReference<
       "mutation",
       "public",
-      { token: string; lat: number; lon: number; accuracy?: number; tripId?: string; publishingEpoch?: number },
+      { token: string; lat: number; lon: number; accuracy?: number; tripId?: string; publishingEpoch?: number; clientSampleId?: string },
       null
     >,
     stopTravelerLocationSharing: (anyApi as any).routeVotes.stopTravelerLocationSharing as FunctionReference<
@@ -2036,7 +2036,7 @@ export const tripcastApi = {
     travelerRecordLiveTrailSample: (anyApi as any).liveTrail.travelerRecordLiveTrailSample as FunctionReference<
       "mutation",
       "public",
-      { token: string; lat: number; lon: number; accuracy?: number; sampledAt?: number; tripId?: string; publishingEpoch?: number },
+      { token: string; lat: number; lon: number; accuracy?: number; sampledAt?: number; tripId?: string; publishingEpoch?: number; clientSampleId?: string },
       null
     >,
     travelerDeleteRecentLiveTrail: (anyApi as any).liveTrail.travelerDeleteRecentLiveTrail as FunctionReference<

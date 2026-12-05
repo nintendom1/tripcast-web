@@ -114,6 +114,7 @@ describe("TripMap multi-trip live publishing", () => {
         accuracy: 9,
         tripId: AUTUMN.tripId,
         publishingEpoch: AUTUMN.publishingEpoch,
+        clientSampleId: expect.any(String),
       });
     });
     expect(recordLiveTrailSample).toHaveBeenCalledWith(
@@ -313,6 +314,7 @@ describe("TripMap multi-trip live publishing", () => {
         lat: 47.62,
         lon: -122.34,
         accuracy: 9,
+        clientSampleId: expect.any(String),
       });
     });
   });
