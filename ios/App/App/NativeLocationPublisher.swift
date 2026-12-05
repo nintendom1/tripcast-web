@@ -8,11 +8,7 @@ import UIKit
 final class NativeLocationPublisher {
     static let shared = NativeLocationPublisher()
 
-    struct CloakZone: Codable, Equatable {
-        let lat: Double
-        let lon: Double
-        let radiusMeters: Double
-    }
+    typealias CloakZone = PublisherEmitDecision.CloakZone
 
     struct UsageGuard: Codable, Equatable {
         let bytesPerUpload: Double
@@ -334,6 +330,9 @@ final class NativeLocationPublisher {
     private var networkAvailable: Bool?
     private var publishingPhase = "idle"
     private var storageHealthy = true
+    /// True while the queue file on disk is older than the queue in memory (its last write failed).
+    /// A purge that only exists in memory would be undone by a relaunch, so the write is retried.
+    private var queueFileStale = false
     private var capacityReached = false
     private var recoveryActive = false
     private var recoveryBreadcrumbsDelivered = 0
@@ -423,6 +422,8 @@ final class NativeLocationPublisher {
         if let tripTitle = configuration?.tripTitle {
             LiveActivityController.shared.setTripTitle(tripTitle)
         }
+        // Queued before any caller's work, so a queue left by an older build is purged before an upload.
+        workQueue.async { [weak self] in self?.purgeCloakedSamplesLocked() }
         pathMonitor.pathUpdateHandler = { [weak self] path in
             self?.handleNetworkPath(path)
         }
@@ -549,6 +550,9 @@ final class NativeLocationPublisher {
                 )
             }
             if previous?.captureTripId != next.captureTripId { queueRevision += 1 }
+            // A change here is never `tagsOnly`, so any upload in flight was cancelled above and its
+            // completion (a stale `generation`) can neither re-add nor resend a purged sample.
+            let zonesChanged = previous?.cloakZones != next.cloakZones
             configuration = next
             LiveActivityController.shared.setTripTitle(next.tripTitle)
             do {
@@ -556,11 +560,18 @@ final class NativeLocationPublisher {
                 storageHealthy = true
                 failureReason = nil
             } catch {
+                // The new zones are already in force in memory.
+                if zonesChanged { purgeCloakedSamplesLocked() }
                 storageHealthy = false
                 failureReason = "configuration-persistence-failed"
                 publishingPhase = "storage-error"
                 throw error
             }
+            // A queue write that failed earlier (for example after a purge) is retried before the zones
+            // can change again: otherwise removing the zone and relaunching would bring purged samples back.
+            if queueFileStale { persistSamples() }
+            // After the configuration write, so a failed queue write stays reported.
+            if zonesChanged { purgeCloakedSamplesLocked() }
             if tagsOnly {
                 if publishingPhase == "storage-error" {
                     publishingPhase = samples.isEmpty
@@ -1166,6 +1177,7 @@ final class NativeLocationPublisher {
             return
         }
         cancelScheduledPublishLocked()
+        if queueFileStale { persistSamples() }
         isPublishing = true
         publishingPhase = recoveryActive ? "syncing" : "healthy"
         let requestGeneration = generation
@@ -1464,11 +1476,7 @@ final class NativeLocationPublisher {
 
     private func shouldSuppress(_ location: CLLocation) -> Bool {
         guard let config = configuration else { return false }
-        let inside = config.cloakZones.contains { zone in
-            let center = CLLocation(latitude: zone.lat, longitude: zone.lon)
-            return location.distance(from: center) <= zone.radiusMeters
-        }
-        guard inside else { return false }
+        guard PublisherEmitDecision.isCloaked(location, by: config.cloakZones) else { return false }
         if enteredCloakAt == nil { enteredCloakAt = Date() }
         if config.cloakTimeoutSeconds > 0,
            let enteredCloakAt,
@@ -1476,6 +1484,30 @@ final class NativeLocationPublisher {
             DispatchQueue.main.async { [weak self] in self?.onCloakTimeout?() }
         }
         return true
+    }
+
+    /// Deletes queued samples inside any current zone for good: they must never be uploaded. They also
+    /// leave the route record, like other samples the server will never record. No coordinates are logged.
+    private func purgeCloakedSamplesLocked() {
+        guard let zones = configuration?.cloakZones else { return }
+        let split = PublisherEmitDecision.splitByCloakZones(samples, zones: zones) {
+            CLLocation(latitude: $0.lat, longitude: $0.lon)
+        }
+        guard !split.dropped.isEmpty else { return }
+        samples = split.kept
+        queueRevision += 1
+        persistSamples()
+        capacityReached = samples.count >= maxQueueDepth
+        removeFromRouteRecordLocked(
+            .clientSampleIds(Set(split.dropped.map(\.clientSampleId))),
+            reason: "unrecorded"
+        )
+        if samples.isEmpty {
+            batchStartedAt = nil
+            recoveryBreadcrumbsDelivered = 0
+            if storageHealthy { settleEmptyQueueLocked() }
+        }
+        LiveActivityController.shared.setQueueDepth(samples.count)
     }
 
     private func scheduleBatchFlushLocked(intervalSeconds: Int) {
@@ -1938,7 +1970,9 @@ final class NativeLocationPublisher {
             try persist(samples, to: samplesURL)
             storageHealthy = true
             failureReason = nil
+            queueFileStale = false
         } catch {
+            queueFileStale = true
             storageHealthy = false
             failureReason = "queue-persistence-failed"
             publishingPhase = "storage-error"

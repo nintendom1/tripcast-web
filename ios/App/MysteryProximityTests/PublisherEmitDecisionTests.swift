@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 final class PublisherEmitDecisionTests: XCTestCase {
@@ -15,6 +16,42 @@ final class PublisherEmitDecisionTests: XCTestCase {
             distanceMeters: distance,
             bearingDelta: bearing
         )
+    }
+
+    private let zone = PublisherEmitDecision.CloakZone(lat: 10, lon: 20, radiusMeters: 100)
+
+    /// Latitudes in a north-south line: 0.0005 degrees is about 55 m, 0.002 about 221 m.
+    private func split(
+        _ latitudes: [Double],
+        zones: [PublisherEmitDecision.CloakZone]
+    ) -> (kept: [Double], dropped: [Double]) {
+        PublisherEmitDecision.splitByCloakZones(latitudes, zones: zones) {
+            CLLocation(latitude: $0, longitude: 20)
+        }
+    }
+
+    func testSamplesInsideANewZoneAreDroppedAndOutsideKept() {
+        let result = split([10.002, 10, 10.0005, 9.998], zones: [zone])
+        XCTAssertEqual(result.dropped, [10, 10.0005])
+        XCTAssertEqual(result.kept, [10.002, 9.998])
+    }
+
+    func testSampleInsideAnyOfSeveralZonesIsDropped() {
+        let second = PublisherEmitDecision.CloakZone(lat: 10.01, lon: 20, radiusMeters: 100)
+        let result = split([10, 10.005, 10.01], zones: [zone, second])
+        XCTAssertEqual(result.dropped, [10, 10.01])
+        XCTAssertEqual(result.kept, [10.005])
+    }
+
+    func testEmptyZoneListDropsNothing() {
+        let result = split([10, 10.002], zones: [])
+        XCTAssertEqual(result.kept, [10, 10.002])
+        XCTAssertTrue(result.dropped.isEmpty)
+    }
+
+    func testKeptSamplesKeepTheirOrder() {
+        let result = split([10.004, 10, 10.002, 10.0005, 10.003], zones: [zone])
+        XCTAssertEqual(result.kept, [10.004, 10.002, 10.003])
     }
 
     func testForcedReasonWins() {

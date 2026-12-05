@@ -1,7 +1,15 @@
+import CoreLocation
 import Foundation
 
-/// The publisher's rules for which fixes become samples and how long a failed upload waits.
+/// The publisher's rules for which positions are cloaked, which fixes become samples and how long a
+/// failed upload waits.
 enum PublisherEmitDecision {
+    struct CloakZone: Codable, Equatable {
+        let lat: Double
+        let lon: Double
+        let radiusMeters: Double
+    }
+
     static let minimumInterval: TimeInterval = 3
     static let heartbeatInterval: TimeInterval = 60
     static let minimumDistanceMeters: Double = 10
@@ -26,6 +34,31 @@ enum PublisherEmitDecision {
         if distanceMeters >= minimumBearingDistanceMeters && bearingDelta >= turnThresholdDegrees { return "turn" }
         if distanceMeters >= minimumDistanceMeters { return "distance" }
         return nil
+    }
+
+    /// The one zone test, for new fixes and queued samples alike. The edge counts as inside.
+    static func isCloaked(_ location: CLLocation, by zones: [CloakZone]) -> Bool {
+        zones.contains { zone in
+            location.distance(from: CLLocation(latitude: zone.lat, longitude: zone.lon)) <= zone.radiusMeters
+        }
+    }
+
+    /// Splits queued samples into those to keep and those inside a zone, both in their original order.
+    static func splitByCloakZones<Sample>(
+        _ samples: [Sample],
+        zones: [CloakZone],
+        location: (Sample) -> CLLocation
+    ) -> (kept: [Sample], dropped: [Sample]) {
+        var kept: [Sample] = []
+        var dropped: [Sample] = []
+        for sample in samples {
+            if isCloaked(location(sample), by: zones) {
+                dropped.append(sample)
+            } else {
+                kept.append(sample)
+            }
+        }
+        return (kept, dropped)
     }
 
     /// Base delay before jitter; `attempt` starts at 1.
