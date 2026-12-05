@@ -339,7 +339,7 @@ export function StatusCardConnected({
     };
   }, [role, travelerState, followerState]);
 
-  const activity: CurrentActivity | null = role === "traveler"
+  const activity: (CurrentActivity & { viaAgent?: boolean }) | null = role === "traveler"
     ? (travelerActivity ?? null)
     : (followerActivity ?? null);
 
@@ -459,6 +459,7 @@ export function StatusCardConnected({
         activityLabel={activityLabel}
         activityEmoji={activityEmoji}
         activitySince={activitySince}
+        viaAgent={role === "traveler" && Boolean(activity?.viaAgent)}
         statusMeta={statusMeta}
         clockLabel={clockLabel}
         meters={meters}

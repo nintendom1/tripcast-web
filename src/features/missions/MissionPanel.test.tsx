@@ -330,3 +330,30 @@ describe("MissionPanel Follower ownership", () => {
     expect(screen.getByRole("button", { name: "Withdraw proposal" })).toBeInTheDocument();
   });
 });
+
+describe("MissionPanel via agent mark", () => {
+  const agentMission = {
+    _id: "Mission-1",
+    title: "Agent mission",
+    status: "planned",
+    source: "traveler",
+    viaAgent: true,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  it("shows the chip in the Traveler list", () => {
+    (vi.mocked(convexReact.useQuery) as any).mockImplementation((ref: unknown) =>
+      ref === tripcastApi.missions.travelerListMissions ? [agentMission] : undefined,
+    );
+    renderPanel();
+    expect(screen.getByText("via agent")).toBeInTheDocument();
+  });
+
+  it("shows no chip in the Follower list even if the flag is present", () => {
+    vi.mocked(convexReact.useQuery).mockReturnValue({ mine: [], public: [agentMission] } as any);
+    renderPanel({ role: "follower" });
+    expect(screen.getByText("Agent mission")).toBeInTheDocument();
+    expect(screen.queryByText("via agent")).not.toBeInTheDocument();
+  });
+});

@@ -440,3 +440,32 @@ describe("StoryDetailSheet — Follower content cutoff", () => {
     expect(screen.queryByText("Content hidden")).not.toBeInTheDocument();
   });
 });
+
+describe("StoryDetailSheet — via agent mark", () => {
+  beforeEach(() => {
+    vi.mocked(useQuery).mockReturnValue(undefined as any);
+  });
+
+  function renderStory(role: "traveler" | "follower", viaAgent?: boolean) {
+    const event = { ...makeStoryEvent({ locationLabel: "Old Town" }), viaAgent };
+    renderSheet(
+      <StoryDetailSheet event={event} role={role} onClose={vi.fn()} onLocationFocus={vi.fn()} />,
+      "instant",
+    );
+  }
+
+  it("marks the metadata row for the Traveler", () => {
+    renderStory("traveler", true);
+    expect(screen.getByText(/· via agent/)).toBeInTheDocument();
+    expect(screen.getByText("· Old Town")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a Follower with the flag", "follower", true],
+    ["the Traveler without the flag", "traveler", undefined],
+  ] as const)("shows no mark to %s", (_name, role, viaAgent) => {
+    renderStory(role, viaAgent);
+    expect(screen.queryByText(/via agent/)).not.toBeInTheDocument();
+    expect(screen.getByText("Old Town")).toBeInTheDocument();
+  });
+});

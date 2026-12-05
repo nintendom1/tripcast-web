@@ -361,3 +361,37 @@ describe("StatusCardConnected", () => {
     );
   });
 });
+
+describe("StatusCardConnected — via agent mark", () => {
+  function renderWithActivity(role: "traveler" | "follower", viaAgent?: boolean) {
+    const activity = { _id: "activity-1", status: "active", title: "Coffee stop", startedAt: Date.now(), viaAgent };
+    (vi.mocked(convexReact.useQuery) as any).mockImplementation((ref: unknown) => {
+      if (
+        ref === tripcastApi.currentActivity.travelerGetCurrentActivity ||
+        ref === tripcastApi.currentActivity.followerGetCurrentActivity
+      ) {
+        return activity;
+      }
+      if (ref === tripcastApi.travelerPreferences.travelerGetPreferences) {
+        return { updatedAt: null };
+      }
+      return null;
+    });
+    render(<StatusCardConnected token="token" role={role} onOpenState={vi.fn()} />);
+    expect(screen.getByText("Coffee stop")).toBeInTheDocument();
+  }
+
+  it("marks the current activity for the Traveler, including the button name", () => {
+    renderWithActivity("traveler", true);
+    expect(screen.getByText("via agent")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Coffee stop, via agent/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a Follower with the flag", "follower", true],
+    ["the Traveler without the flag", "traveler", undefined],
+  ] as const)("shows no mark to %s", (_name, role, viaAgent) => {
+    renderWithActivity(role, viaAgent);
+    expect(screen.queryByText(/via agent/)).not.toBeInTheDocument();
+  });
+});

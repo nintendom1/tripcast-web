@@ -273,3 +273,25 @@ describe("MissionDetailSheet — Mystery treatment", () => {
     expect(screen.getByText("Dismissed")).toBeInTheDocument();
   });
 });
+
+describe("MissionDetailSheet — via agent mark", () => {
+  const flagged = { ...Mission, viaAgent: true };
+
+  it.each([
+    ["traveler", "In progress · via agent"],
+    ["mystery", "Active · via agent"],
+  ] as const)("marks the status line for the Traveler (%s source)", (source, line) => {
+    render(<MissionDetailSheet Mission={{ ...flagged, source }} token="t" role="traveler" onClose={vi.fn()} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("shows no mark to a Follower even if the flag is present", () => {
+    render(<MissionDetailSheet Mission={flagged} token="t" role="follower" onClose={vi.fn()} />);
+    expect(screen.queryByText(/via agent/)).not.toBeInTheDocument();
+  });
+
+  it("shows no mark when the flag is absent", () => {
+    render(<MissionDetailSheet Mission={Mission} token="t" role="traveler" onClose={vi.fn()} />);
+    expect(screen.queryByText(/via agent/)).not.toBeInTheDocument();
+  });
+});

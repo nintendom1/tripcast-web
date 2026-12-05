@@ -181,7 +181,7 @@ export default function MissionDetailSheet({
     tripcastApi.missions.getMission,
     Mission ? { token, missionId: Mission._id } : "skip",
   );
-  const c = liveMission ?? Mission;
+  const c: (NonNullable<typeof Mission> & { viaAgent?: boolean }) | null = liveMission ?? Mission;
   const mysteryMissionId = c?.source === "mystery" ? c.sourceMysteryMissionId : undefined;
   const linkedMysteryMission = useTripQuery(
     tripcastApi.mysteryMissions.getMysteryMission,
@@ -221,6 +221,7 @@ export default function MissionDetailSheet({
   const isTraveler = role === "traveler";
   const canAct = !isWorking;
   const status = c.status;
+  const viaAgentSuffix = isTraveler && c.viaAgent ? " · via agent" : "";
   const isMysteryMission = c.source === "mystery";
   const hasLocation = c.lat !== undefined && c.lon !== undefined;
   const conflictingMission = (inProgressMissions ?? []).find((ch) => ch._id !== c._id) ?? null;
@@ -886,7 +887,7 @@ export default function MissionDetailSheet({
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-zinc-500/50 bg-zinc-950 px-3 py-1 font-[var(--font-mono)] text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-100">
               <RadioTower className="h-3.5 w-3.5" aria-hidden="true" />
-              {mysteryStateLabel}
+              {mysteryStateLabel}{viaAgentSuffix}
             </span>
             <ReactionSection
               targetId={c._id}
@@ -964,7 +965,7 @@ export default function MissionDetailSheet({
               section so lifecycle actions and field edits stay visually separate. */}
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-3)]">
-              {statusLabel(status, c.source)}
+              {statusLabel(status, c.source)}{viaAgentSuffix}
             </span>
             <ReactionSection
               targetId={c._id}
