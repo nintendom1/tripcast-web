@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Mission } from "../../convex/tripcastApi";
 import MissionCard from "./MissionCard";
 
-function makeMission(overrides: Partial<Mission> = {}): Mission {
+function makeMission(overrides: Partial<Mission & { viaAgent: boolean }> = {}): Mission {
   return {
     _id: "Mission-1",
     _creationTime: 1,
@@ -43,5 +43,22 @@ describe("MissionCard", () => {
 
     fireEvent.click(screen.getByRole("button"));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MissionCard — via agent mark", () => {
+  it("shows the chip to the Traveler", () => {
+    render(<MissionCard Mission={makeMission({ viaAgent: true })} role="traveler" />);
+    expect(screen.getByText("via agent")).toBeInTheDocument();
+  });
+
+  it("hides the chip from a Follower even if the flag is present", () => {
+    render(<MissionCard Mission={makeMission({ viaAgent: true })} role="follower" />);
+    expect(screen.queryByText("via agent")).not.toBeInTheDocument();
+  });
+
+  it("shows no chip when the flag is absent", () => {
+    render(<MissionCard Mission={makeMission()} role="traveler" />);
+    expect(screen.queryByText("via agent")).not.toBeInTheDocument();
   });
 });

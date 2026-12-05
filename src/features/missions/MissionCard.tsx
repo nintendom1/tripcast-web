@@ -1,11 +1,13 @@
-import type { Mission } from "../../convex/tripcastApi";
+import type { Mission, Role } from "../../convex/tripcastApi";
 import AttributionPublicLine from "../attributions/AttributionPublicLine";
 import { ReactionSection } from "../../components/ui/ReactionSection";
-import { CheckSquare, Clock, DollarSign, MapPin, RadioTower, Trophy, Zap } from "lucide-react";
+import { Bot, CheckSquare, Clock, DollarSign, MapPin, RadioTower, Trophy, Zap } from "lucide-react";
 import { useSheetPersonalities } from "../redesign/sheetPersonality";
 
 type Props = {
-  Mission: Mission;
+  Mission: Mission & { viaAgent?: boolean };
+  /** The viewer's role; the agent mark renders only for the Traveler. */
+  role?: Role;
   token?: string;
   isOwn?: boolean;
   isHighlighted?: boolean;
@@ -30,13 +32,14 @@ const STATUS_STYLES: Record<string, { text: string; background: string; border: 
   dropped: { text: "var(--ink-3)", background: "var(--bg-paper-2)", border: "var(--line-soft)" },
 };
 
-export default function MissionCard({ Mission, token, isOwn, isHighlighted, onClick }: Props) {
+export default function MissionCard({ Mission, role, token, isOwn, isHighlighted, onClick }: Props) {
   const { missions: missionPersonality, votes: votesPersonality } = useSheetPersonalities();
   const isMystery = Mission.source === "mystery";
   const statusLabel = STATUS_LABELS[Mission.status] ?? Mission.status;
   const statusStyle = isMystery
     ? { text: "#18181b", background: "rgba(24,24,27,0.08)", border: "rgba(24,24,27,0.28)" }
     : STATUS_STYLES[Mission.status] ?? STATUS_STYLES.proposed;
+  const showViaAgent = role === "traveler" && Boolean(Mission.viaAgent);
   const iconColor = isMystery ? "#09090b" : missionPersonality.color;
 
   return (
@@ -86,7 +89,7 @@ export default function MissionCard({ Mission, token, isOwn, isHighlighted, onCl
             {Mission.title}
           </span>
           <span
-            className="max-w-[48%] shrink-0 truncate rounded-full border px-2 py-0.5 font-[var(--font-mono)] text-[9px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap"
+            className={`${showViaAgent ? "ml-auto " : ""}max-w-[48%] shrink-0 truncate rounded-full border px-2 py-0.5 font-[var(--font-mono)] text-[9px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap`}
             style={{
               color: statusStyle.text,
               background: statusStyle.background,
@@ -95,6 +98,18 @@ export default function MissionCard({ Mission, token, isOwn, isHighlighted, onCl
           >
             {statusLabel}
           </span>
+          {showViaAgent && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em]"
+              style={{
+                color: votesPersonality.color,
+                background: `color-mix(in oklab, ${votesPersonality.color} 12%, transparent)`,
+              }}
+            >
+              <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+              via agent
+            </span>
+          )}
         </span>
 
         {Mission.source === "route_vote" && (

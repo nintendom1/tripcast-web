@@ -1,6 +1,7 @@
 import * as React from "react";
-import { ChevronRight, Info, Sparkles } from "lucide-react";
+import { Bot, ChevronRight, Info, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSheetPersonalities } from "../redesign/sheetPersonality";
 
 export type Tier = "good" | "warn" | "bad";
 
@@ -29,6 +30,8 @@ export interface StatusCardProps {
   activityLabel?: string | null;
   activityEmoji?: string | null;
   activitySince?: string | null;
+  /** Show the "via agent" chip. The caller decides who may see it. */
+  viaAgent?: boolean;
   statusMeta?: string | null;
   clockLabel?: string | null;
   meters: StatusCardMeter[];
@@ -52,6 +55,7 @@ export function StatusCard({
   activityLabel,
   activityEmoji,
   activitySince,
+  viaAgent = false,
   statusMeta,
   clockLabel,
   meters,
@@ -62,6 +66,12 @@ export function StatusCard({
   ariaLabel = "Traveler status",
 }: StatusCardProps) {
   const hasActivity = Boolean(activityLabel);
+  const { votes: votesPersonality } = useSheetPersonalities();
+  const title = (
+    <div className="truncate text-base font-extrabold leading-tight text-[var(--ink-1)]">
+      {activityLabel ?? "Status update"}
+    </div>
+  );
   const body = (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex min-w-0 items-center gap-3">
@@ -82,9 +92,23 @@ export function StatusCard({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="truncate text-base font-extrabold leading-tight text-[var(--ink-1)]">
-                {activityLabel ?? "Status update"}
-              </div>
+              {viaAgent ? (
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {title}
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em]"
+                    style={{
+                      color: votesPersonality.color,
+                      background: `color-mix(in oklab, ${votesPersonality.color} 12%, transparent)`,
+                    }}
+                  >
+                    <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                    via agent
+                  </span>
+                </div>
+              ) : (
+                title
+              )}
               {(activitySince || statusMeta) ? (
                 <div className="mt-0.5 min-w-0 truncate text-xs font-medium text-[var(--ink-3)]">
                   {[activitySince, statusMeta].filter(Boolean).join(" · ")}
@@ -165,7 +189,7 @@ export function StatusCard({
       <button
         type="button"
         onClick={onActivate}
-        aria-label={hasActivity ? `${ariaLabel} — ${activityLabel}` : ariaLabel}
+        aria-label={hasActivity ? `${ariaLabel} — ${activityLabel}${viaAgent ? ", via agent" : ""}` : ariaLabel}
         className={sharedClass}
       >
         {body}

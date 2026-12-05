@@ -557,6 +557,7 @@ function TravelerListView({
               <div key={c._id}>
                 <MissionCard
                   Mission={c}
+                  role="traveler"
                   token={token}
                   isHighlighted={c._id === highlightedMissionId}
                   onClick={() => onOpenDetail(c)}

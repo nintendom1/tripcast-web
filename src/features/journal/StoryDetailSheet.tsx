@@ -261,6 +261,7 @@ export default function StoryDetailSheet({
   const isNarrative = displayEvent?.narrativeLevel === "narrative";
 
   const isTraveler = role === "traveler";
+  const showViaAgent = isTraveler && Boolean((displayEvent as (JournalEvent & { viaAgent?: boolean }) | null)?.viaAgent);
   const canEdit = isTraveler && Boolean(token) && Boolean(displayEvent?.checkpointId);
 
   useEffect(() => {
@@ -667,9 +668,11 @@ export default function StoryDetailSheet({
                     {Math.abs(displayEvent.occurredAt - displayEvent.createdAt) > MANUAL_TIME_THRESHOLD_MS ? (
                       <span className="ml-2 normal-case tracking-normal text-[var(--amber)]">(Edited)</span>
                     ) : null}
+                    {showViaAgent ? " · via agent" : null}
                   </p>
                   {displayEvent.locationLabel ? (
                     <p className="font-[var(--font-mono)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+                      {showViaAgent ? "· " : null}
                       {displayEvent.locationLabel}
                     </p>
                   ) : null}
