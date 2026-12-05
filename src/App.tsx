@@ -757,8 +757,11 @@ function ConnectedApp() {
 
   // URL-param screens (no session required)
   // A stored session still being verified falls through to that screen, unless the page needs no session.
+  // A reset or invite link in the same URL keeps its screen; the connect page waits until it is done.
   if (
     connectTarget &&
+    !pendingResetToken &&
+    !pendingInviteToken &&
     (!session || activeSessionCheck !== undefined || "errorCode" in connectTarget || window.top !== window.self)
   ) {
     return (
