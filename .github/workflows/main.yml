@@ -1,4 +1,5 @@
 name: Deploy GitHub Pages
+run-name: Deploy frontend [v-${{ github.sha }}]
 
 on:
   workflow_dispatch:
@@ -8,10 +9,10 @@ on:
         type: boolean
         default: true
 
+# Only the jobs that need an OIDC token may request one.
 permissions:
   contents: read
   pages: write
-  id-token: write
 
 concurrency:
   # Real deploys queue behind each other; a test-only run never blocks or cancels one.
@@ -125,8 +126,159 @@ jobs:
 
     runs-on: ubuntu-latest
     needs: [test, build]
+    permissions:
+      pages: write
+      id-token: write
+    outputs:
+      deployed_at: ${{ steps.deployed.outputs.at }}
 
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+      - name: Record deployment time
+        id: deployed
+        run: echo "at=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the live site is this commit
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          deadline=$((SECONDS + 120))
+          while true; do
+            # The query string avoids a cached copy of the previous deployment.
+            live="$(curl -fsS --max-time 10 "${PAGE_URL%/}/version.json?t=$(date +%s%N)" | jq -r '.frontendCommit')" || live=""
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Live site is $GITHUB_SHA"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::The live version.json does not match $GITHUB_SHA"
+              exit 1
+            fi
+            sleep 5
+          done
+
+  register:
+    if: inputs.deploy && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [deploy]
+    permissions:
+      id-token: write
+    outputs:
+      version: ${{ steps.register.outputs.version }}
+      outcome: ${{ steps.register.outputs.outcome }}
+      previous_commit: ${{ steps.register.outputs.previous_commit }}
+
+    steps:
+      - name: Register the deployed commit
+        id: register
+        env:
+          CONVEX_URL: ${{ vars.VITE_CONVEX_URL }}
+          DEPLOYED_AT: ${{ needs.deploy.outputs.deployed_at }}
+        run: |
+          set -euo pipefail
+          url="${CONVEX_URL%/}"
+          site="${url/%.convex.cloud/.convex.site}"
+          if [ "$site" = "$url" ]; then
+            echo "::error::VITE_CONVEX_URL does not end in .convex.cloud"
+            exit 1
+          fi
+          host="${site#https://}"
+          echo "::add-mask::$host"
+
+          token="$(curl -fsS --max-time 30 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tripcast-deploy-registry" | jq -er '.value')"
+          echo "::add-mask::$token"
+
+          body="$(jq -cn --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+            --argjson attempt "$GITHUB_RUN_ATTEMPT" --argjson deployed "$DEPLOYED_AT" \
+            '{frontendCommit: $commit, workflowRunId: $run, workflowRunAttempt: $attempt, deployedAt: $deployed}')"
+
+          status="$(curl -sS --max-time 60 -o response.json -w '%{http_code}' -X POST "$site/deploy/register-frontend" \
+            -H "Authorization: Bearer $token" -H "Content-Type: application/json" --data "$body")" || status="000"
+
+          # Only the error code is printed, never the whole response.
+          if [[ "$status" != 2* ]] || ! jq -e '.ok == true and (.version | type == "number")' response.json > /dev/null 2>&1; then
+            code="$(jq -r '.code // "none"' response.json 2>/dev/null || echo "unreadable")"
+            echo "::error::The site is deployed, but registering it failed (HTTP $status, code $code). Re-run the failed jobs to retry without redeploying."
+            exit 1
+          fi
+
+          version="$(jq -r '.version' response.json)"
+          outcome="$(jq -r '.outcome' response.json)"
+          previous="$(jq -r '.previousCommit // ""' response.json)"
+          {
+            echo "version=$version"
+            echo "outcome=$outcome"
+            echo "previous_commit=$previous"
+          } >> "$GITHUB_OUTPUT"
+          {
+            if [ "$outcome" = "stale" ]; then
+              echo "Not registered: a newer deployment is already recorded (Tripcast v$version)."
+            else
+              echo "Successfully deployed as Tripcast v$version ($outcome)"
+            fi
+            echo ""
+            echo "Frontend: [${GITHUB_SHA:0:7}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  label:
+    if: >-
+      inputs.deploy && github.ref == 'refs/heads/main' &&
+      needs.register.outputs.outcome != 'stale' && needs.register.outputs.previous_commit != ''
+    runs-on: ubuntu-latest
+    needs: [register]
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Label the newly deployed pull requests
+        uses: actions/github-script@v8
+        env:
+          VERSION: ${{ needs.register.outputs.version }}
+          PREVIOUS_COMMIT: ${{ needs.register.outputs.previous_commit }}
+        with:
+          script: |
+            const previous = process.env.PREVIOUS_COMMIT;
+            // The registry can hold a placeholder for a frontend deployed before versioning.
+            if (!/^[0-9a-f]{40}$/.test(previous)) {
+              core.info("No previous commit to compare with; nothing to label.");
+              return;
+            }
+            const label = `deployed:v${process.env.VERSION}`;
+            const commits = await github.paginate(
+              github.rest.repos.compareCommitsWithBasehead,
+              { ...context.repo, basehead: `${previous}...${context.sha}`, per_page: 100 },
+              (response) => response.data.commits,
+            );
+            const numbers = new Set();
+            for (const commit of commits) {
+              const pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+                ...context.repo,
+                commit_sha: commit.sha,
+                per_page: 100,
+              });
+              for (const pull of pulls) {
+                // A pull request keeps the version that first deployed it.
+                const labelled = pull.labels.some((existing) => existing.name.startsWith("deployed:v"));
+                const here = pull.base.repo.full_name === `${context.repo.owner}/${context.repo.repo}`;
+                if (pull.merged_at && here && !labelled) numbers.add(pull.number);
+              }
+            }
+            if (numbers.size === 0) {
+              core.info("No pull requests to label.");
+              return;
+            }
+            try {
+              await github.rest.issues.createLabel({ ...context.repo, name: label, color: "0e8a16" });
+            } catch (error) {
+              if (error.status !== 422) throw error; // 422: the label already exists
+            }
+            for (const number of numbers) {
+              await github.rest.issues.addLabels({ ...context.repo, issue_number: number, labels: [label] });
+            }
+            core.info(`Labelled ${[...numbers].map((number) => `#${number}`).join(", ")} with ${label}`);
