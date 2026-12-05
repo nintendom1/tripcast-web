@@ -37,7 +37,21 @@ export function useAgentWrites(
 
   // The summary is briefly unknown while it re-subscribes: keep the last answer so the write listener stays put.
   const [connected, setConnected] = useState(false);
-  const connectionCount = summary?.connections?.length;
+  // Ended connections stay listed until removed, so only live ones count; re-check at the next end
+  // (one timer, no polling) so an agent expiring during a session stops the listener.
+  const [now, setNow] = useState(() => Date.now());
+  const connections = summary?.connections;
+  const nextEnd =
+    connections?.reduce<number | null>(
+      (soonest, c) => (c.endsAt !== null && c.endsAt > now && (soonest === null || c.endsAt < soonest) ? c.endsAt : soonest),
+      null,
+    ) ?? null;
+  useEffect(() => {
+    if (nextEnd === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(nextEnd - Date.now(), 0) + 50, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [nextEnd]);
+  const connectionCount = connections?.filter((c) => c.endsAt === null || c.endsAt > now).length;
   if (connectionCount !== undefined && connected !== connectionCount > 0) setConnected(connectionCount > 0);
 
   // Listening starts after the last write so far, asked once. The argument then stays fixed until the cursor moves.

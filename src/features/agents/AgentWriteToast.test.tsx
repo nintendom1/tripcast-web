@@ -161,6 +161,20 @@ describe("agent write toasts", () => {
     expect(client.active().map((s) => s.name)).toEqual([SUMMARY]);
   });
 
+  it("ignores ended connections and stops listening when the last live one ends", async () => {
+    connections = [{ credentialId: "agent-old", endsAt: Date.now() - 1 }];
+    await mount();
+    expect(client.log.map((r) => r.name)).toEqual([SUMMARY]);
+
+    connections = [{ credentialId: "agent-1", endsAt: Date.now() + 1000 }];
+    await publish();
+    expect(client.active().map((s) => s.name)).toContain(WRITES);
+
+    // No server update: the connection simply reaches its end time.
+    await wait(1100);
+    expect(client.active().map((s) => s.name)).toEqual([SUMMARY]);
+  });
+
   it("shows a disconnect once per device, across reloads", async () => {
     connections = [];
     disconnects = [{ credentialId: "agent-1", agentName: "Claude", agentLabel: null, createdAt: 500 }];
