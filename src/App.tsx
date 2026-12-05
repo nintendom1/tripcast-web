@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "convex/react";
 import { ErrorBoundary } from "react-error-boundary";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { tripcastApi } from "./convex/tripcastApi";
+import { tripcastApi, type AgentWriteAction } from "./convex/tripcastApi";
+import { AgentWriteToasts } from "./features/agents/AgentWriteToast";
 import { useTripMutation, useTripQuery } from "./convex/useTrip";
 import {
   clearStoredSession,
@@ -306,6 +307,8 @@ function ConnectedApp() {
 
   const [session, setSession] = useState<StoredSession | null>(getStoredSession);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+  // The agent write the Traveler asked to open; TripMap takes it once mounted.
+  const [agentItem, setAgentItem] = useState<AgentWriteAction | null>(null);
   const [isEndTripOpen, setIsEndTripOpen] = useState(false);
   const [isCreditsOpen, setIsCreditsOpen] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -627,6 +630,23 @@ function ConnectedApp() {
     setIsIntroReplayOpen(false);
   }
 
+  function openAgentItem(write: AgentWriteAction) {
+    setView("map");
+    setIsOptionsOpen(false);
+    setOptionsDefaultView("options");
+    setPreserveDebugContext(false);
+    setIsCreditsOpen(false);
+    setAgentItem({ ...write });
+  }
+
+  function openAiAgents() {
+    music.sfx("open");
+    setView("map");
+    setPreserveDebugContext(false);
+    setOptionsDefaultView("ai-agents");
+    setIsOptionsOpen(true);
+  }
+
   /** Opens the End Trip sheet. It ends the trip on screen when it opens, so the shared trip is shown first. */
   function openEndTrip(target: "viewed" | "shared") {
     const shell = shellTripRef.current;
@@ -913,6 +933,12 @@ function ConnectedApp() {
       <LivePublishingBridge token={session.token} role={role} gpsSuppressedUntil={gpsSuppressedUntil} />
       <ShellTripBridge onSharedTrip={reportSharedTrip} shellTripRef={shellTripRef} />
       {screen}
+      {role === "traveler" ? (
+        // A failing agent query only silences the notices.
+        <ErrorBoundary key={session.token} fallback={null}>
+          <AgentWriteToasts token={session.token} onOpen={openAgentItem} onShowAll={openAiAgents} />
+        </ErrorBoundary>
+      ) : null}
     </TripContextProvider>
   );
 
@@ -996,6 +1022,7 @@ function ConnectedApp() {
             setTripDataResetNonce((value) => value + 1);
           }}
           onResetStarted={showResetToast}
+          onOpenAgentItem={openAgentItem}
           onTriggerTestToast={handleTriggerTestToast}
           onKillGpsServices={handleKillGpsServices}
           onEndTrip={role === "traveler" ? () => { setIsOptionsOpen(false); openEndTrip("viewed"); } : undefined}
@@ -1062,6 +1089,8 @@ function ConnectedApp() {
           <TripMap
             token={session.token}
             role={role}
+            agentItem={agentItem}
+            onAgentItemTaken={() => setAgentItem(null)}
             locationResetNonce={locationResetNonce}
             tripDataResetNonce={tripDataResetNonce}
             gpsSuppressedUntil={gpsSuppressedUntil}

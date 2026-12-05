@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight, Crosshair, DollarSign, EyeOff, Pause, Play, 
 import {
   tripcastApi,
   type AddCheckpointArgs,
+  type AgentWriteAction,
   type BadgeType,
   type CheckpointMapPin,
   type CloakingPin,
@@ -1317,6 +1318,9 @@ type TripMapProps = {
   /** Fires when the crosshair location picker enters or exits. Used by App to
    * hide the TopBar / TripTicker so they don't overlap the helper banner. */
   onPickerActiveChange?: (active: boolean) => void;
+  /** An agent write whose item to open; `onAgentItemTaken` fires once the map has it. */
+  agentItem?: AgentWriteAction | null;
+  onAgentItemTaken?: () => void;
 };
 
 export default function TripMap({
@@ -1331,6 +1335,8 @@ export default function TripMap({
   onMapLoaded,
   onGpsWatcherReady,
   onPickerActiveChange,
+  agentItem = null,
+  onAgentItemTaken,
 }: TripMapProps) {
   const storedLiveSharing = useLiveSharingEnabled();
   const isLocationSharing = role === "traveler" && storedLiveSharing;
@@ -1341,6 +1347,7 @@ export default function TripMap({
     viewingMode,
     viewingTripId,
     returnToCurrent,
+    openPrivately,
     reportTripUnavailable,
     serverTripStatus = "known",
   } = useTripContext();
@@ -4716,6 +4723,89 @@ export default function TripMap({
   // publisher.resetSampler only touches a ref.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveTrailCache, tripDataResetNonce, stopFollowing, token, viewingTripId]);
+
+  // Opening the item of an agent write (toast or activity list). It is looked up first; for another trip the view then
+  // switches on this device only, and the item opens once that trip is viewed. Keep the second effect below the view
+  // reset above: in the commit that changes the view, the reset must run first.
+  const latestAgentItemRef = useRef<AgentWriteAction | null>(null);
+  const [agentOpen, setAgentOpen] = useState<
+    { write: AgentWriteAction; tripId: string | null; story: JournalEvent | null } | null
+  >(null);
+
+  async function lookUpAgentItem(write: AgentWriteAction) {
+    // No viewed trip (multi-trip off): ask untagged, as every other read does.
+    const tripId = viewingTripIdRef.current === null ? null : write.tripId;
+    const trip = tripId ? { tripId } : {};
+    let story: JournalEvent | null = null;
+    let found = false;
+    try {
+      if (write.tool === "create_mission") {
+        found = Boolean(await tripConvex.query(tripcastApi.missions.getMission, { token, missionId: write.resultId, ...trip }));
+      } else if (write.tool === "add_story") {
+        story = await tripConvex.query(tripcastApi.journalEvents.getStoryEventByCheckpoint, { token, checkpointId: write.resultId, ...trip });
+        found = Boolean(story);
+      } else if (write.tool === "set_current_activity") {
+        const activity = await tripConvex.query(tripcastApi.currentActivity.travelerGetCurrentActivity, { token, ...trip });
+        found = activity?._id === write.resultId;
+      } else {
+        return;
+      }
+    } catch (error) {
+      // A deleted trip rejects the lookup.
+      log.error("agent:open-item:error", "query", { message: error instanceof Error ? error.message : String(error) });
+    }
+    // A later tap wins.
+    if (latestAgentItemRef.current !== write) return;
+    if (!found) {
+      showToast("That item no longer exists.");
+      return;
+    }
+    if (tripId && tripId !== viewingTripIdRef.current) {
+      if (tripId === currentTrip?.tripId) returnToCurrent();
+      else openPrivately({ tripId, title: write.tripTitle ?? "" });
+    }
+    setAgentOpen({ write, tripId, story });
+  }
+
+  useEffect(() => {
+    if (!agentItem) return;
+    latestAgentItemRef.current = agentItem;
+    onAgentItemTaken?.();
+    void lookUpAgentItem(agentItem);
+  // Runs once per request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentItem]);
+
+  useEffect(() => {
+    if (!agentOpen || (agentOpen.tripId && agentOpen.tripId !== viewingTripId)) return;
+    const { write, story } = agentOpen;
+    setAgentOpen(null);
+    const source = { source: "agent-write", sourceLabel: "AI agent write" };
+    setFanOpen(false);
+    setSelectedStoryDetail(null);
+    setStoryOpenedFromJournal(false);
+    setIsTravelerStateOpen(false);
+    setIsMessagingOpen(false);
+    if (write.tool === "create_mission") {
+      handleNavigateToMissionDetail(write.resultId, source);
+      return;
+    }
+    music.sfx("page");
+    setIsMissionsPanelOpen(false);
+    setIsJournalOpen(false);
+    setIsVotePanelOpen(false);
+    setIsTravelFundsSheetOpen(false);
+    setIsAchievementsOpen(false);
+    if (story) {
+      setStoryDebugSource(source);
+      setSelectedStoryDetail({ eventId: story._id, checkpointId: story.checkpointId, fallbackEvent: story });
+    } else {
+      setStateDebugSource(source);
+      setIsTravelerStateOpen(true);
+    }
+  // Runs when the request or the viewed trip changes; the rest are setters and per-render helpers.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentOpen, viewingTripId]);
 
   // After a view change (armed above, so this runs after it in the same commit): fit the new trip's located pins once,
   // without animation (the trip pane closing can resize the container in the same commit) and from zero padding

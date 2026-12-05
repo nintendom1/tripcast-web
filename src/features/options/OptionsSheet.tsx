@@ -58,7 +58,7 @@ import { logMapEvent } from "../../debug/debugLogger";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useActiveUiContext } from "../../debug/useActiveUiContext";
 
-import { tripcastApi } from "../../convex/tripcastApi";
+import { tripcastApi, type AgentWriteAction } from "../../convex/tripcastApi";
 import { useSamplerMode, setSamplerMode, SAMPLER_MODE_INFO, type SamplerMode } from "../../lib/samplerMode";
 import { useFixOverlayEnabled, setFixOverlayEnabled } from "../../lib/fixOverlayToggle";
 import { useEgressEstimateBytes } from "../../lib/egressMeter";
@@ -142,6 +142,8 @@ type OptionsSheetProps = {
   onEndTrip?: () => void;
   /** Either role: open the full-screen trip credits. */
   onViewCredits?: () => void;
+  /** Traveler-only: show the item of an agent write, after Options closes. */
+  onOpenAgentItem?: (action: AgentWriteAction) => void;
   /** Traveler-only: the phone's last usage reading; `undefined` until read, and for Followers. */
   usage?: UsageReading;
   /** Traveler-only: reports a fresh read of the phone's counters from the Convex Usage screen. */
@@ -1984,6 +1986,7 @@ export default function OptionsSheet({
   onKillGpsServices,
   onEndTrip,
   onViewCredits,
+  onOpenAgentItem,
   usage,
   onUsageLedger,
   preserveDebugContext = false,
@@ -2204,8 +2207,8 @@ export default function OptionsSheet({
                     token={session.token}
                     onOpenItem={(action) => {
                       log.logUi("action:ai-agents:open-item", { tool: action.tool });
-                      // TODO(#286): ask the map to open `action.resultId` (in `action.tripId`) after closing Options.
                       handleOpenChange(false);
+                      onOpenAgentItem?.(action);
                     }}
                   />
                 </OptionsContentFrame>
