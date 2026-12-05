@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Database, ExternalLink, ImageIcon, Smartphone, type LucideIcon } from "lucide-react";
+import { ErrorBoundary } from "react-error-boundary";
 import { cn } from "@/lib/utils";
+import { AgentRefusedWarning } from "../agents/AiAgentsPanel";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import type { NativeTrackingMode } from "../../native/nativeTrackingState";
@@ -46,6 +48,8 @@ export type ConvexUsageScreenProps = {
   fileBytesAddedThisMonth?: number;
   /** Saves a dashboard figure, in bytes. The entry form shows only when this is passed. */
   onSaveBaseline?: (kind: UsageBaselineKind, bytes: number) => void;
+  /** Traveler's session token, for the refused agent requests warning. */
+  agentWarningToken?: string;
 };
 
 type TrackedMode = Exclude<NativeTrackingMode, "off">;
@@ -258,9 +262,15 @@ export function ConvexUsageScreen({
   baselines,
   fileBytesAddedThisMonth = 0,
   onSaveBaseline,
+  agentWarningToken,
 }: ConvexUsageScreenProps) {
   return (
     <div className="grid gap-6" data-convex-usage-screen={role}>
+      {role === "traveler" && agentWarningToken ? (
+        <ErrorBoundary fallback={null} resetKeys={[agentWarningToken]}>
+          <AgentRefusedWarning token={agentWarningToken} />
+        </ErrorBoundary>
+      ) : null}
       {role === "traveler" ? (
         <DatabaseIoEstimateSection ledger={ledger} nowMs={nowMs} uploadsPaused={uploadsPaused} />
       ) : null}

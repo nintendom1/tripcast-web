@@ -16,6 +16,7 @@ import {
   BookOpen,
   Bell,
   Bomb,
+  Bot,
   Bug,
   PackageMinus,
   MapPinMinus,
@@ -111,6 +112,8 @@ import { clearNativeRouteRecord, isAdaptiveLocationAvailable } from "../../nativ
 import { nativeLocationManager } from "../../native/nativeLocationManager";
 import { useNativePublishingState } from "../../native/nativePublishingState";
 import { ConvexUsageScreen } from "./ConvexUsageScreen";
+import AiAgentsPanel from "../agents/AiAgentsPanel";
+import { ErrorBoundary } from "react-error-boundary";
 import { usageResourceCopy, type UsageResource } from "../../lib/usageResources";
 import {
   USAGE_LEVEL_COPY,
@@ -146,7 +149,7 @@ type OptionsSheetProps = {
   preserveDebugContext?: boolean;
 };
 
-export type OptionsView = "options" | "emergency-reset" | "travel-funds" | "live-trail" | "live-gps" | "bulk-import" | "bulk-export" | "mystery-missions" | "debug-logs" | "cloaking-pins" | "follower-cutoff" | "trip-ticker" | "quick-activities" | "convex-usage";
+export type OptionsView = "options" | "emergency-reset" | "travel-funds" | "live-trail" | "live-gps" | "bulk-import" | "bulk-export" | "mystery-missions" | "debug-logs" | "cloaking-pins" | "follower-cutoff" | "trip-ticker" | "quick-activities" | "convex-usage" | "ai-agents";
 /** The card on an Options page sits below the header with the page's side gutter. */
 const PAGE_ERROR_CARD_CLASS = "m-4 grid gap-3 rounded-md border border-[var(--line-soft)] bg-[var(--bg-card)] p-3 text-sm shadow-lg";
 /** Bulk Import/Export are separate sheets, so their card floats over the screen instead of sitting in a page. */
@@ -164,6 +167,7 @@ function optionsPageTitle(view: OptionsView): string {
     case "quick-activities": return "Quick Activities";
     case "debug-logs": return TERMS.debugLog;
     case "convex-usage": return "Convex Usage";
+    case "ai-agents": return "AI agents";
     case "emergency-reset": return TERMS.emergencyReset;
     case "bulk-import": return "Bulk Import";
     case "bulk-export": return "Bulk Export";
@@ -1191,12 +1195,23 @@ export function ConvexUsageStatusLine({
   );
 }
 
+/** Traveler only; the second line counts the connections that have not ended. */
+function AiAgentsOptionsRow({ token, onClick }: { token: string; onClick: () => void }) {
+  const summary = useQuery(tripcastApi.agentConnections.travelerGetAgentSummary, { token });
+  const [openedAt] = useState(() => Date.now());
+  const connected = summary?.connections.filter((c) => c.endsAt === null || c.endsAt > openedAt).length;
+  const detail = connected === undefined ? "Loading…" : connected === 0 ? "None connected" : `${connected} connected`;
+  return <OptionsRow icon={Bot} title="AI agents" detail={detail} onClick={onClick} />;
+}
+
 function ConvexUsageView({
+  token,
   role,
   usage,
   onUsageLedger,
   log,
 }: {
+  token: string;
   role: "traveler" | "follower";
   usage: UsageReading | undefined;
   onUsageLedger?: (ledger: UsageLedger, options?: { reset?: boolean }) => void;
@@ -1238,6 +1253,7 @@ function ConvexUsageView({
     <>
       <ConvexUsageScreen
         role={role}
+        agentWarningToken={token}
         ledger={ledger}
         storageModel={USAGE_STORAGE_MODEL}
         photoEgressBytes={photoEgressBytes}
@@ -2101,6 +2117,11 @@ export default function OptionsSheet({
               title="Convex Usage"
               onBack={() => { music.sfx("page"); navigateTo("options"); }}
             />
+          ) : view === "ai-agents" ? (
+            <SubViewHeader
+              title="AI agents"
+              onBack={() => { music.sfx("page"); navigateTo("options"); }}
+            />
           ) : (
             <div className="relative">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-[var(--header-gradient)]" />
@@ -2173,7 +2194,20 @@ export default function OptionsSheet({
             ) : view === "convex-usage" ? (
               <SheetBody className="p-0">
                 <OptionsContentFrame className="py-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-                  <ConvexUsageView role={role} usage={usage} onUsageLedger={onUsageLedger} log={log} />
+                  <ConvexUsageView token={session.token} role={role} usage={usage} onUsageLedger={onUsageLedger} log={log} />
+                </OptionsContentFrame>
+              </SheetBody>
+            ) : view === "ai-agents" && role === "traveler" ? (
+              <SheetBody className="p-0">
+                <OptionsContentFrame className="py-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+                  <AiAgentsPanel
+                    token={session.token}
+                    onOpenItem={(action) => {
+                      log.logUi("action:ai-agents:open-item", { tool: action.tool });
+                      // TODO(#286): ask the map to open `action.resultId` (in `action.tripId`) after closing Options.
+                      handleOpenChange(false);
+                    }}
+                  />
                 </OptionsContentFrame>
               </SheetBody>
             ) : view === "options" ? (
@@ -2196,6 +2230,7 @@ export default function OptionsSheet({
                 onDebugLogs={() => { music.sfx("page"); navigateTo("debug-logs"); }}
                 usage={usage}
                 onConvexUsage={() => { music.sfx("page"); navigateTo("convex-usage"); }}
+                onAiAgents={() => { music.sfx("page"); navigateTo("ai-agents"); }}
                 onTriggerTestToast={onTriggerTestToast}
                 onKillGpsServices={onKillGpsServices ? () => {
                   log.logUi("action:developer-kill-gps:open-confirmation");
@@ -2355,6 +2390,7 @@ function OptionsHome({
   onDebugLogs,
   usage,
   onConvexUsage,
+  onAiAgents,
   onTriggerTestToast,
   onKillGpsServices,
   onEndTrip,
@@ -2378,6 +2414,7 @@ function OptionsHome({
   onQuickActivities: () => void;
   usage?: UsageReading;
   onConvexUsage: () => void;
+  onAiAgents: () => void;
   onTriggerTestToast?: () => void;
   onKillGpsServices?: () => void;
   onEndTrip?: () => void;
@@ -2560,6 +2597,19 @@ function OptionsHome({
                   onManageFollowers();
                 }}
               />
+              {/* A failed count must not hide the way to revoke an agent. */}
+              <ErrorBoundary
+                resetKeys={[session.token]}
+                fallback={<OptionsRow icon={Bot} title="AI agents" detail="Couldn't load" onClick={onAiAgents} />}
+              >
+                <AiAgentsOptionsRow
+                  token={session.token}
+                  onClick={() => {
+                    log.logUi("action:ai-agents");
+                    onAiAgents();
+                  }}
+                />
+              </ErrorBoundary>
             </OptionsGroup>
           </OptionsSection>
 
