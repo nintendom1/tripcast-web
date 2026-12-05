@@ -95,6 +95,21 @@ describe("follow queue", () => {
     expect(opened).toEqual(["b"]);
   });
 
+  it("recovers from a lost pointerup on the next primary press, on blur, or when hidden", () => {
+    const pointer = (type: string, pointerId: number, isPrimary = true) =>
+      window.dispatchEvent(Object.assign(new Event(type), { pointerId, isPrimary }));
+    pointer("pointerdown", 1); // its pointerup never arrives
+    pointer("pointerdown", 2); // a new gesture
+    pointer("pointerup", 2);
+    queue.push([write("a")]);
+    expect(opened).toEqual(["a"]);
+
+    pointer("pointerdown", 3); // lost again
+    window.dispatchEvent(new Event("blur"));
+    queue.push([write("b")]);
+    expect(opened).toEqual(["a", "b"]);
+  });
+
   it("checks busy again before each step and then clears the queue", () => {
     queue.push([write("a"), write("b"), write("c")]);
     showDialog();

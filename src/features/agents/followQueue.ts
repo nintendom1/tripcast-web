@@ -36,7 +36,17 @@ export function createFollowQueue(open: FollowOpen) {
     timer = undefined;
   }
 
-  const onPointerDown = (event: Event) => pointers.add((event as PointerEvent).pointerId);
+  // A new primary press starts a new gesture, so any id still held lost its pointerup: drop it.
+  const onPointerDown = (event: Event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.isPrimary) pointers.clear();
+    pointers.add(pointer.pointerId);
+  };
+  // Leaving the window or hiding the page ends every gesture, even without pointerup.
+  const clearPointers = () => pointers.clear();
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") pointers.clear();
+  };
   const onPointerEnd = (event: Event) => pointers.delete((event as PointerEvent).pointerId);
   const POINTER_LISTENERS = [
     ["pointerdown", onPointerDown],
@@ -79,8 +89,12 @@ export function createFollowQueue(open: FollowOpen) {
     start() {
       INPUT_EVENTS.forEach((type) => window.addEventListener(type, onInput, { capture: true, passive: true }));
       POINTER_LISTENERS.forEach(([type, on]) => window.addEventListener(type, on, { capture: true, passive: true }));
+      window.addEventListener("blur", clearPointers);
+      document.addEventListener("visibilitychange", onVisibility);
       return () => {
         POINTER_LISTENERS.forEach(([type, on]) => window.removeEventListener(type, on, { capture: true }));
+        window.removeEventListener("blur", clearPointers);
+        document.removeEventListener("visibilitychange", onVisibility);
         pointers.clear();
         INPUT_EVENTS.forEach((type) => window.removeEventListener(type, onInput, { capture: true }));
         onInput();
