@@ -119,6 +119,8 @@ import { tripErrorInfo } from "../trips/tripSwitchState";
 import { useTripClientKey } from "../trips/privateTripView";
 import type { TripTarget } from "../trips/tripTypes";
 import { announcePaneOpened, subscribePaneOpened } from "../trips/paneExclusion";
+import type { AgentOpenRequest } from "../agents/followQueue";
+import { useIsBusy } from "../agents/useIsBusy";
 import { useNativeTrackingState } from "../../native/nativeTrackingState";
 import { useNativeReadinessState } from "../../native/nativeReadinessState";
 import { usePendingTrail, type LocalTrailPoint } from "./usePendingTrail";
@@ -1319,7 +1321,7 @@ type TripMapProps = {
    * hide the TopBar / TripTicker so they don't overlap the helper banner. */
   onPickerActiveChange?: (active: boolean) => void;
   /** An agent write whose item to open; `onAgentItemTaken` fires once the map has it. */
-  agentItem?: AgentWriteAction | null;
+  agentItem?: AgentOpenRequest | null;
   onAgentItemTaken?: () => void;
 };
 
@@ -1585,6 +1587,8 @@ export default function TripMap({
   const [pendingOpenVoteId, setPendingOpenVoteId] = useState<string | null>(null);
   const [prefillImage, setPrefillImage] = useState<StoryImageDraft | undefined>();
   const [replayActive, setReplayActive] = useState(false);
+  // Apply and Reset close their sheets and load before `replayActive`; Follow AI Edits counts that as Replay.
+  const [replayWindowLoads, setReplayWindowLoads] = useState(0);
   const [replayPlayheadIndex, setReplayPlayheadIndex] = useState<number | null>(null);
   const [replaySpeed, setReplaySpeed] = useState(1);
   // Speed that actually drives playback timing. The finale forces a cinematic 0.5x
@@ -3182,6 +3186,32 @@ export default function TripMap({
               ? "messaging"
             : null;
 
+  // Where Follow AI Edits must not open anything (App reports its own). The second group is what it opens itself.
+  const isBusy = useIsBusy(
+    {
+      dockPane: activeDockTab !== null && activeDockTab !== "missions",
+      travelerState: isTravelerStateOpen,
+      checkIn: selectedCoordinate !== null,
+      quickMenu: fanOpen || contextMenu !== null,
+      coordinatePick: coordinatePickMode !== null,
+      mapDialog:
+        selectedCloakingPin !== null ||
+        reopenTarget !== null ||
+        isDeleteConfirmOpen ||
+        isStartTripLiveOpen ||
+        isPauseWithBreadcrumbsOpen ||
+        isSnoozeLiveOpen ||
+        isPhotoRouletteOpen ||
+        isReplayStartSheetOpen ||
+        isReplaySettingsSheetOpen ||
+        isReplaySpeedSheetOpen ||
+        isReplayDateSheetOpen,
+      placement: isPlacementMode,
+      replay: replayActive || replayWindowLoads > 0,
+    },
+    { dockPane: activeDockTab === "missions", storyDetail: selectedStoryDetail !== null },
+  );
+
   // One bottom pane at a time (`paneExclusion.ts`): a Dock pane opening closes the Trips pane, and the Trips pane
   // opening closes the Dock panes. Every way of opening a Dock pane ends in `activeDockTab`.
   useEffect(() => {
@@ -4727,25 +4757,31 @@ export default function TripMap({
   // Opening the item of an agent write (toast or activity list). It is looked up first; for another trip the view then
   // switches on this device only, and the item opens once that trip is viewed. Keep the second effect below the view
   // reset above: in the commit that changes the view, the reset must run first.
-  const latestAgentItemRef = useRef<AgentWriteAction | null>(null);
+  const latestAgentItemRef = useRef<AgentOpenRequest | null>(null);
   const [agentOpen, setAgentOpen] = useState<
-    { write: AgentWriteAction; tripId: string | null; story: JournalEvent | null } | null
+    { write: AgentOpenRequest; tripId: string | null; story: JournalEvent | null; at: { lat?: number; lon?: number } | null } | null
   >(null);
+  // A followed current activity only highlights the status card, for the trip it is on.
+  const [highlightedActivity, setHighlightedActivity] = useState<{ tripId: string | null } | null>(null);
 
-  async function lookUpAgentItem(write: AgentWriteAction) {
+  async function lookUpAgentItem(write: AgentOpenRequest) {
     // No viewed trip (multi-trip off): ask untagged, as every other read does.
     const tripId = viewingTripIdRef.current === null ? null : write.tripId;
     const trip = tripId ? { tripId } : {};
     let story: JournalEvent | null = null;
     let found = false;
+    let at: { lat?: number; lon?: number } | null = null;
     try {
       if (write.tool === "create_mission") {
-        found = Boolean(await tripConvex.query(tripcastApi.missions.getMission, { token, missionId: write.resultId, ...trip }));
+        at = await tripConvex.query(tripcastApi.missions.getMission, { token, missionId: write.resultId, ...trip });
+        found = Boolean(at);
       } else if (write.tool === "add_story") {
         story = await tripConvex.query(tripcastApi.journalEvents.getStoryEventByCheckpoint, { token, checkpointId: write.resultId, ...trip });
+        at = story;
         found = Boolean(story);
       } else if (write.tool === "set_current_activity") {
         const activity = await tripConvex.query(tripcastApi.currentActivity.travelerGetCurrentActivity, { token, ...trip });
+        at = activity;
         found = activity?._id === write.resultId;
       } else {
         return;
@@ -4756,15 +4792,18 @@ export default function TripMap({
     }
     // A later tap wins.
     if (latestAgentItemRef.current !== write) return;
+    // A followed item is dropped if the Traveler touched anything or became busy meanwhile.
+    if (write.follow && (!write.follow.isCurrent() || isBusy())) return;
     if (!found) {
-      showToast("That item no longer exists.");
+      // Following is unasked, so it stays quiet.
+      if (!write.follow) showToast("That item no longer exists.");
       return;
     }
     if (tripId && tripId !== viewingTripIdRef.current) {
       if (tripId === currentTrip?.tripId) returnToCurrent();
       else openPrivately({ tripId, title: write.tripTitle ?? "" });
     }
-    setAgentOpen({ write, tripId, story });
+    setAgentOpen({ write, tripId, story, at });
   }
 
   useEffect(() => {
@@ -4778,8 +4817,15 @@ export default function TripMap({
 
   useEffect(() => {
     if (!agentOpen || (agentOpen.tripId && agentOpen.tripId !== viewingTripId)) return;
-    const { write, story } = agentOpen;
+    const { write, story, at } = agentOpen;
     setAgentOpen(null);
+    // Checked again: a trip switch may have come between.
+    if (write.follow && (!write.follow.isCurrent() || isBusy())) return;
+    write.follow?.claim();
+    setHighlightedActivity(null);
+    const located = at?.lat !== undefined && at.lon !== undefined ? { lat: at.lat, lon: at.lon } : null;
+    // The followed item's own focus wins over the new trip's camera fit.
+    if (write.follow && located) pendingTripCameraRef.current = null;
     const source = { source: "agent-write", sourceLabel: "AI agent write" };
     setFanOpen(false);
     setSelectedStoryDetail(null);
@@ -4788,6 +4834,9 @@ export default function TripMap({
     setIsMessagingOpen(false);
     if (write.tool === "create_mission") {
       handleNavigateToMissionDetail(write.resultId, source);
+      if (write.follow && located) {
+        focusCoordinate(located, { trigger: "agent-follow:mission", sheetSelector: "[data-role='missions-sheet']" });
+      }
       return;
     }
     music.sfx("page");
@@ -4799,6 +4848,9 @@ export default function TripMap({
     if (story) {
       setStoryDebugSource(source);
       setSelectedStoryDetail({ eventId: story._id, checkpointId: story.checkpointId, fallbackEvent: story });
+    } else if (write.follow) {
+      setHighlightedActivity({ tripId: viewingTripId });
+      if (located) focusCoordinate(located, { trigger: "agent-follow:activity", sheetSelector: null });
     } else {
       setStateDebugSource(source);
       setIsTravelerStateOpen(true);
@@ -5141,11 +5193,16 @@ export default function TripMap({
     if (replayActive) setIsReplaySettingsSheetOpen(true);
   }
 
+  function loadReplayWindow(source: ReplaySource) {
+    setReplayWindowLoads((loads) => loads + 1);
+    void startReplaySession(source).finally(() => setReplayWindowLoads((loads) => loads - 1));
+  }
+
   function handleApplyReplayWindow(startAt: number, endAt: number) {
     snappedReplayEventRef.current = null;
     setIsReplayDateSheetOpen(false);
     setIsReplaySettingsSheetOpen(false);
-    void startReplaySession({ mode: "custom", startAt: Math.max(startAt, cutoffPreview.cutoffAt ?? Number.NEGATIVE_INFINITY), endAt });
+    loadReplayWindow({ mode: "custom", startAt: Math.max(startAt, cutoffPreview.cutoffAt ?? Number.NEGATIVE_INFINITY), endAt });
     log.logInteraction("replay:window:apply", {
       startAt,
       endAt,
@@ -5157,7 +5214,7 @@ export default function TripMap({
     snappedReplayEventRef.current = null;
     setIsReplayDateSheetOpen(false);
     setIsReplaySettingsSheetOpen(false);
-    void startReplaySession({ mode: "beginning", startAt: cutoffPreview.cutoffAt ?? undefined, endAt: Date.now() });
+    loadReplayWindow({ mode: "beginning", startAt: cutoffPreview.cutoffAt ?? undefined, endAt: Date.now() });
     log.logInteraction("replay:window:reset");
   }
 
@@ -6650,7 +6707,13 @@ export default function TripMap({
           <StatusCardConnected
             token={token}
             role={role}
+            className={
+              highlightedActivity && highlightedActivity.tripId === viewingTripId
+                ? "rounded-[var(--radius-sheet)] ring-4 ring-[var(--teal)]"
+                : undefined
+            }
             onOpenState={() => {
+              setHighlightedActivity(null);
               music.sfx("open");
               setStateDebugSource({ source: "status-card:state", sourceLabel: "Status card" });
               setIsTravelerStateOpen(true);

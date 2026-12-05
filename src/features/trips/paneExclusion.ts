@@ -20,3 +20,8 @@ export function subscribePaneOpened(listener: Listener): () => void {
     listeners.delete(listener);
   };
 }
+
+/** Whether the Trips pane is open, read from its toggle: closing it is not announced. */
+export function isTripsPaneOpen(): boolean {
+  return document.querySelector('button[aria-label^="TripCast: Trips"][aria-expanded="true"]') !== null;
+}

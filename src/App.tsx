@@ -5,6 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { tripcastApi, type AgentWriteAction } from "./convex/tripcastApi";
 import { AgentWriteToasts } from "./features/agents/AgentWriteToast";
+import { useFollowQueue, type AgentOpenRequest } from "./features/agents/followQueue";
+import { getFollowEdits, getSwitchTrips, useFollowEdits } from "./features/agents/followEditsSetting";
+import { useAgentWrites } from "./features/agents/useAgentWrites";
+import { useIsBusy } from "./features/agents/useIsBusy";
 import { useTripMutation, useTripQuery } from "./convex/useTrip";
 import {
   clearStoredSession,
@@ -34,7 +38,7 @@ import { CrashOnDemand, disarmCrash } from "./debug/crashTrigger";
 import { log as debugLog } from "./debug/debugLogger";
 import { ThemeProvider, TravelerThemeBridge } from "./providers/ThemeProvider";
 import { BackgroundSaveProvider } from "./providers/BackgroundSaveProvider";
-import { TripContextProvider, useTripContext } from "./providers/TripContextProvider";
+import { TripContextProvider, useTripContext, useOptionalTripContext } from "./providers/TripContextProvider";
 import { LivePublishingBridge } from "./native/LivePublishingBridge";
 import { clearPublishingIdentity } from "./native/useNativePublishingConfig";
 import { FollowerTripNotice } from "./features/trips/FollowerTripNotice";
@@ -308,7 +312,8 @@ function ConnectedApp() {
   const [session, setSession] = useState<StoredSession | null>(getStoredSession);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   // The agent write the Traveler asked to open; TripMap takes it once mounted.
-  const [agentItem, setAgentItem] = useState<AgentWriteAction | null>(null);
+  const [agentItem, setAgentItem] = useState<AgentOpenRequest | null>(null);
+  const followEdits = useFollowEdits();
   const [isEndTripOpen, setIsEndTripOpen] = useState(false);
   const [isCreditsOpen, setIsCreditsOpen] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -361,6 +366,16 @@ function ConnectedApp() {
   }, [gpsSuppressedUntil]);
 
   useInteractionLogger();
+
+  // Where Follow AI Edits must not open anything (the map reports its own).
+  useIsBusy({
+    options: isOptionsOpen,
+    endTrip: isEndTripOpen,
+    credits: isCreditsOpen,
+    introReplay: isIntroReplayOpen || isCreateAccountIntroOpen,
+    otherScreen: view !== "map",
+    signIn: isLoginModalOpen,
+  });
 
   // App initialization (fires on every full page load / refresh).
   useEffect(() => {
@@ -939,6 +954,11 @@ function ConnectedApp() {
           <AgentWriteToasts token={session.token} onOpen={openAgentItem} onShowAll={openAiAgents} />
         </ErrorBoundary>
       ) : null}
+      {role === "traveler" && followEdits ? (
+        <ErrorBoundary key={`follow:${session.token}`} fallback={null}>
+          <FollowAgentEdits token={session.token} onFollow={setAgentItem} />
+        </ErrorBoundary>
+      ) : null}
     </TripContextProvider>
   );
 
@@ -1146,6 +1166,21 @@ function ConnectedApp() {
     </div>
     </BackgroundSaveProvider>
   );
+}
+
+const ignoreDisconnects = () => {};
+
+/** Mounted while Follow AI Edits is on: hands each new agent write to the map in turn. The toasts stay separate. */
+function FollowAgentEdits({ token, onFollow }: { token: string; onFollow: (request: AgentOpenRequest) => void }) {
+  const { viewingTripId } = useOptionalTripContext();
+  const push = useFollowQueue((write, follow) => {
+    const elsewhere = viewingTripId !== null && write.tripId !== null && write.tripId !== viewingTripId;
+    if (!getFollowEdits() || (elsewhere && !getSwitchTrips())) return false;
+    onFollow({ ...write, follow });
+    return true;
+  });
+  useAgentWrites(token, push, ignoreDisconnects);
+  return null;
 }
 
 function Toasts({ resetToastMessage, testToastMessage }: { resetToastMessage: string | null, testToastMessage: string | null }) {
