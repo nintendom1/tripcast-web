@@ -20,7 +20,7 @@ const TICK_MS = 30_000;
 const ACTIVITY_PAGE_SIZE = 10;
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// The allowance shared by all agents. The list query returns counts only, so the limits are repeated here.
+// The allowance shared by all agents: a fallback for backends whose list does not return `limits` yet.
 const POOL_LIMITS = [
   { prefix: "Tool calls: ", monthKey: "toolCalls", dayKey: "dayToolCalls", month: 6000, daily: 200, dayMax: 400 },
   { prefix: "Writes: ", monthKey: "writes", dayKey: "dayWrites", month: 1500, daily: 50, dayMax: 100 },
@@ -51,13 +51,21 @@ function useNow(): number {
 }
 
 /** The reached limits, each with when it frees up. Only the allowance earned so far this month can be spent. */
-function reachedLimits(pool: Pool, now: number): string[] {
+type PoolLimits = AgentList["limits"];
+
+/** The server's limits when the list carries them, else the fallback. */
+function poolLimitsFrom(limits: PoolLimits) {
+  if (!limits) return POOL_LIMITS;
+  return POOL_LIMITS.map((limit) => ({ ...limit, ...limits[limit.monthKey] }));
+}
+
+function reachedLimits(pool: Pool, now: number, limits = poolLimitsFrom(undefined)): string[] {
   if (!pool) return [];
   const today = utcDay(now);
   const date = new Date(now);
   const [year, month, dayOfMonth] = [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()];
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return POOL_LIMITS.flatMap((limit) => {
+  return limits.flatMap((limit) => {
     const usedMonth = pool.month === today.slice(0, 7) ? pool[limit.monthKey] : 0;
     const usedDay = pool.day === today ? pool[limit.dayKey] : 0;
     const earned = Math.min(limit.daily * dayOfMonth, limit.month);
@@ -122,11 +130,12 @@ function ServerAddress({ address }: { address: string }) {
   );
 }
 
-function PoolLine({ pool, now }: { pool: Pool; now: number }) {
+function PoolLine({ pool, now, limits }: { pool: Pool; now: number; limits: PoolLimits }) {
+  const poolLimits = poolLimitsFrom(limits);
   const today = utcDay(now);
   const monthCalls = pool && pool.month === today.slice(0, 7) ? pool.toolCalls : 0;
   const dayCalls = pool && pool.day === today ? pool.dayToolCalls : 0;
-  const reached = reachedLimits(pool, now);
+  const reached = reachedLimits(pool, now, poolLimits);
   return (
     <div className="grid gap-1 p-4" data-agent-pool="">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,7 +144,7 @@ function PoolLine({ pool, now }: { pool: Pool; now: number }) {
           {reached.length > 0 ? <Badge variant="destructive">limit reached</Badge> : null}
         </span>
         <span className="text-sm text-[var(--ink-2)]">
-          {count(monthCalls)} / {count(POOL_LIMITS[0].month)} this month · {count(dayCalls)} today
+          {count(monthCalls)} / {count(poolLimits[0].month)} this month · {count(dayCalls)} today
         </span>
       </div>
       {reached.map((line) => (
@@ -330,7 +339,7 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
         <p className="py-4 text-center text-sm text-[var(--ink-3)]">No AI agents connected.</p>
       ) : (
         <div className={`${cardClass} divide-y divide-[var(--line-soft)]`}>
-          <PoolLine pool={list.pool} now={now} />
+          <PoolLine pool={list.pool} now={now} limits={list.limits} />
           <ul className="divide-y divide-[var(--line-soft)]">
             {list.agents.map((agent) => (
               <AgentRow
