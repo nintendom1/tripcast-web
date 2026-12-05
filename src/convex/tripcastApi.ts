@@ -1829,6 +1829,31 @@ export type AgentSummary = {
 export type AgentRefusedRequests = { day: string | null; count: number; warnPerDay: number };
 
 // ---------------------------------------------------------------------------
+// Agent audit log (activity list and write listener)
+// ---------------------------------------------------------------------------
+
+type AgentActionFields = {
+  actionId: string;
+  credentialId: string;
+  agentName: string;
+  agentLabel: string | null;
+  createdAt: number;
+  seq: number;
+};
+
+export type AgentWriteAction = AgentActionFields & {
+  kind: "write";
+  tool: string;
+  tripId: string | null;
+  tripTitle: string | null;
+  resultId: string;
+};
+
+export type AgentAction = AgentWriteAction | (AgentActionFields & { kind: "reuse_disconnect" });
+
+export type AgentActionPage = { page: AgentAction[]; isDone: boolean; continueCursor: string };
+
+// ---------------------------------------------------------------------------
 // API namespace
 // ---------------------------------------------------------------------------
 
@@ -3347,6 +3372,26 @@ export const tripcastApi = {
       "public",
       { token: string },
       AgentRefusedRequests
+    >,
+  },
+  agentActions: {
+    travelerListAgentActions: (anyApi as any).agentActions.travelerListAgentActions as FunctionReference<
+      "query",
+      "public",
+      { token: string; paginationOpts: PaginationOpts },
+      AgentActionPage
+    >,
+    travelerGetAgentWriteBaseline: (anyApi as any).agentActions.travelerGetAgentWriteBaseline as FunctionReference<
+      "query",
+      "public",
+      { token: string },
+      number
+    >,
+    travelerListNewAgentWrites: (anyApi as any).agentActions.travelerListNewAgentWrites as FunctionReference<
+      "query",
+      "public",
+      { token: string; afterSeq: number },
+      AgentWriteAction[]
     >,
   },
 } as const;
