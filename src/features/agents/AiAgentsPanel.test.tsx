@@ -227,6 +227,16 @@ describe("AiAgentsPanel", () => {
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
+  it("uses the limits the server returns", () => {
+    const limit = { month: 100, daily: 10, dayMax: 20 };
+    server.list = { ...server.list, limits: { toolCalls: limit, writes: limit, protocolRequests: limit } };
+    renderPanel();
+    expect(screen.getByText(/ \/ 100 this month · /)).toBeInTheDocument();
+    // The fixture's month already exceeds 100 tool calls: the badge uses the server's limit too.
+    expect(screen.getByText("limit reached")).toBeInTheDocument();
+    expect(screen.getByText(/^Tool calls: Month's limit/)).toBeInTheDocument();
+  });
+
   it("counts a stored earlier day and month as 0", () => {
     server.list = { ...server.list, pool: pool({ month: "2026-11", toolCalls: 6000, day: "2026-11-30", dayToolCalls: 400 }) };
     renderPanel();

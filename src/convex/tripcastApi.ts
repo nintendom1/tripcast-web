@@ -1797,8 +1797,12 @@ export type AgentDenyResult = { status: "redirect"; redirectUrl: string } | { st
 
 export type AgentApproveResult = AgentDenyResult | { status: "agent_limit" };
 
+export type AgentPoolLimit = { month: number; daily: number; dayMax: number };
+
 export type AgentList = {
   serverAddress: string;
+  // Optional: absent from backends that predate it.
+  limits?: { toolCalls: AgentPoolLimit; writes: AgentPoolLimit; protocolRequests: AgentPoolLimit };
   pool: {
     month: string;
     toolCalls: number;
