@@ -19,7 +19,12 @@ import privacyCopy from "./legal/privacypolicy.txt?raw";
 const TERMS_VERSION = "1.0";
 const PRIVACY_VERSION = "1.0";
 const USERNAME_PATTERN = /^[a-z0-9_-]+$/;
+const USERNAME_RULE_MESSAGE = "Username may only contain letters, numbers, underscores, and hyphens.";
 type LegalDocument = "terms" | "privacy";
+
+function normalizeUsername(rawUsername: string): string {
+  return rawUsername.trim().toLowerCase();
+}
 
 type InviteRedemptionScreenProps = {
   inviteToken: string;
@@ -37,17 +42,18 @@ function friendlyError(error: unknown) {
     return "That username is already taken. Please choose another.";
   }
   if (lower.includes("too many") || lower.includes("rate")) return "Too many attempts. Try again later.";
+  if (lower.includes("may only contain")) return USERNAME_RULE_MESSAGE;
   return "Failed to create account. Please try again.";
 }
 
 function getUsernameValidationMessage(rawUsername: string): string | null {
-  const username = rawUsername.trim();
+  const username = normalizeUsername(rawUsername);
   if (username.length === 0) return null;
   if (username.length < 3 || username.length > 30) {
     return "Username must be 3 to 30 characters.";
   }
   if (!USERNAME_PATTERN.test(username)) {
-    return "Username may only contain letters, numbers, underscores, and hyphens.";
+    return USERNAME_RULE_MESSAGE;
   }
   return null;
 }
@@ -70,7 +76,7 @@ export default function InviteRedemptionScreen({
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
-  const normalizedUsername = username.trim();
+  const normalizedUsername = normalizeUsername(username);
   const usernameValidationMessage = getUsernameValidationMessage(username);
   const passwordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const canSubmit =
@@ -207,17 +213,14 @@ export default function InviteRedemptionScreen({
                     id="registration-username"
                     name="username"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                    onChange={(e) => setUsername(e.target.value)}
                     placeholder="at least 3 characters"
                     required
-                    minLength={3}
-                    maxLength={30}
-                    pattern="[a-z0-9_-]+"
                     aria-invalid={usernameValidationMessage ? true : undefined}
                     aria-describedby="username-help username-error"
                   />
                   <span id="username-help" className="text-xs text-[var(--ink-3)]">
-                    Letters, numbers, - and _ only
+                    Letters, numbers, - and _ only. Saved in lowercase.
                   </span>
                   {usernameValidationMessage ? (
                     <span id="username-error" className="text-xs" style={{ color: "var(--danger)" }}>
