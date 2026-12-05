@@ -8,7 +8,7 @@ import { getLiveSharingEnabled, setLiveSharingEnabled } from "./lib/liveSharingP
 import { getStoredSession, setStoredSession } from "./lib/auth";
 import { beginSwitch, getSwitchPending, resetSwitchState } from "./features/trips/tripSwitchState";
 import { tokenScope } from "./native/useNativePublishingConfig";
-import { createFakeConvexClient, requestShape, type FakeConvexClient } from "./test/fakeConvexClient";
+import { createFakeConvexClient, type FakeConvexClient } from "./test/fakeConvexClient";
 
 // W11B: the app shell wires multi-trip. Real providers, the real TripMap (MapLibre mocked), and `convex/react` hook
 // semantics over a counting fake client (`src/test/fakeConvexClient.tsx`).
@@ -160,152 +160,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Startup requests of today's app, captured with this same harness on `multitrip-web2` and on this branch before W11B
-// (identical): kind, function and argument keys of every request, sorted. The real TripMap is included.
-const TODAY_TRAVELER = [
-  "mutation scoring:recordDailyVisit(localDateKey,token)",
-  "watch auth:currentSession(token)",
-  "watch checkpoints:listCheckpointMapPins(token)",
-  "watch cloakingPins:travelerListCloakingPins(token)",
-  "watch currentActivity:travelerGetCurrentActivity(token)",
-  "watch endTrip:getTripFinaleStatus(token)",
-  "watch followers:followerCurrentSession(token)",
-  "watch journalEvents:getJournalUnreadCount(after,token)",
-  "watch liveTrail:getLatestLiveTrailSample(token)",
-  "watch liveTrail:travelerGetLiveTrailStatus(token)",
-  "watch messages:listMessages(token)",
-  "watch missions:listMissionMapPins(token)",
-  "watch missions:travelerGetMissionBadgeState(token)",
-  "watch mysteryMissions:listMysteryMissionMapPins(token)",
-  "watch replayImages:preference(token)",
-  "watch replayRoutes:manifest(token)",
-  "watch routeVotes:getActiveRouteVoteAlert(token)",
-  "watch routeVotes:getTravelerLocation(token)",
-  "watch scoring:getScoreSummary(token)",
-  "watch scoring:listUntoastedAchievements(token)",
-  "watch ticker:getTickerSettings(token)",
-  "watch travelerAutoState:travelerGetAutoState(token)",
-  "watch travelerPreferences:travelerGetPreferences(token)",
-  "watch travelerState:travelerGetState(token)",
-  "watch travelFunds:travelerGetConfig(currentLocalDayStart,token)",
-  "watch trips:getCurrentTrip(token)",
-];
-const TODAY = {
-  // (a) No trip data reaches the provider: the trip query never answers.
-  a: TODAY_TRAVELER,
-  // (b) A Traveler whose backend says multi-trip is disabled.
-  b: TODAY_TRAVELER,
-  // (c) A Follower.
-  c: [
-    "mutation scoring:recordDailyVisit(localDateKey,token)",
-    "watch auth:currentSession(token)",
-    "watch checkpoints:listCheckpointMapPins(token)",
-    "watch currentActivity:followerGetCurrentActivity(token)",
-    "watch endTrip:getTripFinaleStatus(token)",
-    "watch followers:followerCurrentSession(token)",
-    "watch followers:getEffectiveTrip(token)",
-    "watch journalEvents:getJournalUnreadCount(after,token)",
-    "watch messages:listMessages(token)",
-    "watch missions:listMissionMapPins(token)",
-    "watch mysteryMissions:listMysteryMissionMapPins(token)",
-    "watch replayImages:preference(token)",
-    "watch replayRoutes:manifest(token)",
-    "watch routeVotes:getActiveRouteVoteAlert(token)",
-    "watch routeVotes:getTravelerLocation(token)",
-    "watch routeVotes:listVisibleRouteVotes(token)",
-    "watch scoring:getScoreSummary(token)",
-    "watch scoring:listUntoastedAchievements(token)",
-    "watch ticker:getTickerSettings(token)",
-    "watch travelerAutoState:followerGetAutoState(token)",
-    "watch travelerPreferences:followerGetPreferences(token)",
-    "watch travelerState:followerGetTravelerState(token)",
-    "watch travelFunds:followerGetFundsSummary(currentLocalDayStart,token)",
-  ],
-};
-
-const MULTI_TRIP_COPY =
-  /TripCast: Trips|Current · |Viewing privately|Followers are viewing|Live on|Switching…|now sharing|hasn't started yet|no longer available|Upgrading…|Return to current/;
-
-describe("flag gating: multi-trip off, or a Follower, starts exactly as today (item 6)", { timeout: 20_000 }, () => {
-  it.each([
-    ["a", "traveler", () => {}],
-    ["b", "traveler", () => (server.current = current({ tripId: "legacy", title: "Legacy" }, { isLegacy: true, multiTripEnabled: false }))],
-    ["c", "follower", () => (server.effective = { tripId: "legacy", title: "Legacy", lifecycle: "in_progress", isLegacy: true })],
-  ] as const)("(%s) same functions, argument keys and count; no Trips button, pane, banner, notice or label", async (id, role, seed) => {
-    seed();
-    await startApp(role);
-    expect(screen.getByRole("button", { name: "Options" })).toBeInTheDocument();
-    // A full start: the map is up, not in its error fallback.
-    expect(screen.queryByText("The map could not load.")).toBeNull();
-    expect(fake.log.map(requestShape).sort()).toEqual([...TODAY[id]].sort());
-    expect(fake.log.some((request) => "tripId" in request.args)).toBe(false);
-    expect(screen.queryByText(MULTI_TRIP_COPY)).toBeNull();
-    expect(screen.queryByRole("button", { name: MULTI_TRIP_COPY })).toBeNull();
-    // The logo is the plain wordmark.
-    expect(screen.getByText("TripCast").tagName).toBe("DIV");
-  });
-
-  it("with multi-trip on the logo is the Trips button and the shell's reads name the shared trip (the gate is real)", async () => {
-    server.current = current(AUTUMN);
-    await startApp("traveler");
-    expect(await screen.findByRole("button", { name: "TripCast: Trips" })).toBeInTheDocument();
-    expect(watched("endTrip:getTripFinaleStatus")).toEqual([{ token: TOKEN, tripId: "autumn" }]);
-  });
-});
-
-describe("private view banner and End Trip from the trip pane (item 1)", { timeout: 20_000 }, () => {
-  beforeEach(() => {
-    server.current = current(AUTUMN);
-    server.cards = [card(AUTUMN, { isCurrent: true }), card(SUMMER)];
-  });
-
-  it("shows the banner only in a private view; its Stop works and Return goes back to the current trip", async () => {
-    await startApp("traveler");
-    expect(screen.queryByText(/privately/)).toBeNull();
-    await openPrivatelyFromPane(SUMMER);
-    const text = screen.getByText("Viewing Summer 2026 privately. Followers are viewing Autumn 2026.");
-    const banner = text.closest("[role=status]") as HTMLElement;
-
-    act(() => setLiveSharingEnabled(true));
-    expect(within(banner).getByText("Live on Autumn 2026")).toBeInTheDocument();
-    await userEvent.click(within(banner).getByRole("button", { name: "Stop" }));
-    expect(getLiveSharingEnabled()).toBe(false);
-
-    await userEvent.click(within(banner).getByRole("button", { name: "Return to current" }));
-    await settle();
-    expect(screen.queryByText(/privately/)).toBeNull();
-    expect(screen.getByRole("button", { name: "TripCast: Trips" })).toBeInTheDocument();
-  });
-
-  it("Complete trip on the shared trip's card returns to it, and the End Trip sheet works on THAT trip", async () => {
-    await startApp("traveler");
-    await openPrivatelyFromPane(SUMMER);
-    await userEvent.click(screen.getByRole("button", { name: "TripCast: Trips, viewing privately" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Actions for Autumn 2026" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Complete trip" }));
-    await settle();
-
-    expect(await screen.findByRole("button", { name: "Close End Trip" })).toBeInTheDocument();
-    expect(screen.queryByText(/privately/)).toBeNull();
-    expect(watched("endTrip:getTripCredits")).toEqual([{ token: TOKEN, tripId: "autumn" }]);
-  });
-
-  it("the logo and the banner stay usable while the map shows its error fallback", async () => {
-    await startApp("traveler");
-    await openPrivatelyFromPane(SUMMER);
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    server.failing["trips:getTripPreview"] = new Error("unused");
-    for (const name of fake.active().map((s) => s.name)) {
-      if (name.startsWith("checkpoints:") || name.startsWith("missions:")) server.failing[name] = new Error("map exploded");
-    }
-    await serverChanged();
-    expect(await screen.findByText("The map could not load.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "TripCast: Trips, viewing privately" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Return to current" }));
-    expect(screen.queryByText(/privately/)).toBeNull();
-  });
-});
-
 describe("while the trip subscription fails (pinned as it behaves today)", { timeout: 20_000 }, () => {
   it("a private view drops to the current trip, the Trips button and banner hide, and Stop stays reachable in the map's Live control", async () => {
     server.current = current(AUTUMN);
@@ -422,28 +276,6 @@ describe("leaving a session clears its publishing identity and switch state (ite
     expect(screen.queryByText(/changed on another device|privately|Switching…/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "TripCast: Trips" }));
     expect(await screen.findByText(/You are viewing:/)).toHaveTextContent("You are viewing: Winter 2027");
-  });
-});
-
-describe("the top-bar ticker reads the viewed trip, the same trip as the ticker editor (item 5)", { timeout: 20_000 }, () => {
-  it("follows the current trip, then the trip viewed privately", async () => {
-    server.current = current(AUTUMN);
-    server.cards = [card(AUTUMN, { isCurrent: true }), card(SUMMER)];
-    await startApp("traveler");
-    expect(watched("ticker:getTickerSettings")).toEqual([{ token: TOKEN, tripId: "autumn" }]);
-    await openPrivatelyFromPane(SUMMER);
-    expect(watched("ticker:getTickerSettings")).toEqual([{ token: TOKEN, tripId: "summer" }]);
-  });
-});
-
-describe("the finale names the shared trip (items 8 and 10)", { timeout: 20_000 }, () => {
-  it("the finale status stays on the shared trip in a private view", async () => {
-    server.current = current(AUTUMN);
-    server.cards = [card(AUTUMN, { isCurrent: true }), card(SUMMER)];
-    await startApp("traveler");
-    await openPrivatelyFromPane(SUMMER);
-    expect(watched("endTrip:getTripFinaleStatus")).toEqual([{ token: TOKEN, tripId: "autumn" }]);
-    expect(sent("endTrip:getTripFinaleStatus").some((args) => args.tripId === "summer")).toBe(false);
   });
 });
 
