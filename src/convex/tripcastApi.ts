@@ -1777,6 +1777,58 @@ export type AppVersionStatus = {
 };
 
 // ---------------------------------------------------------------------------
+// Agent connections (approval page and AI agents sheet)
+// ---------------------------------------------------------------------------
+
+export type AgentPeriod = "30_days" | "90_days" | "until_revoked";
+
+export type AgentRequestView =
+  | { status: "expired" }
+  | {
+      status: "pending";
+      clientName: string;
+      clientHost: string;
+      redirectHost: string;
+      existingConnections: { label: string | null }[];
+      agentLimitReached: boolean;
+    };
+
+export type AgentDenyResult = { status: "redirect"; redirectUrl: string } | { status: "expired" };
+
+export type AgentApproveResult = AgentDenyResult | { status: "agent_limit" };
+
+export type AgentList = {
+  serverAddress: string;
+  pool: {
+    month: string;
+    toolCalls: number;
+    writes: number;
+    protocolRequests: number;
+    day: string;
+    dayToolCalls: number;
+    dayWrites: number;
+    dayProtocolRequests: number;
+  } | null;
+  agents: {
+    credentialId: string;
+    label: string | null;
+    name: string;
+    host: string;
+    connectedAt: number;
+    endsAt: number | null;
+    lastUsedAt: number | null;
+    usage: { month: string; monthToolCalls: number; day: string; dayToolCalls: number } | null;
+  }[];
+};
+
+export type AgentSummary = {
+  connections: { credentialId: string; endsAt: number | null }[];
+  disconnects: { credentialId: string; agentName: string; agentLabel: string | null; createdAt: number }[];
+};
+
+export type AgentRefusedRequests = { day: string | null; count: number; warnPerDay: number };
+
+// ---------------------------------------------------------------------------
 // API namespace
 // ---------------------------------------------------------------------------
 
@@ -3239,6 +3291,62 @@ export const tripcastApi = {
       "public",
       Record<string, never>,
       AppVersionStatus
+    >,
+  },
+  agentConnections: {
+    travelerReadAgentRequest: (anyApi as any).agentConnections.travelerReadAgentRequest as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; requestId: string },
+      AgentRequestView
+    >,
+    travelerApproveAgent: (anyApi as any).agentConnections.travelerApproveAgent as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; requestId: string; label?: string; period: AgentPeriod },
+      AgentApproveResult
+    >,
+    travelerDenyAgent: (anyApi as any).agentConnections.travelerDenyAgent as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; requestId: string },
+      AgentDenyResult
+    >,
+    travelerListAgents: (anyApi as any).agentConnections.travelerListAgents as FunctionReference<
+      "query",
+      "public",
+      { token: string },
+      AgentList
+    >,
+    travelerRevokeAgent: (anyApi as any).agentConnections.travelerRevokeAgent as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; credentialId: string },
+      null
+    >,
+    travelerRemoveAgent: (anyApi as any).agentConnections.travelerRemoveAgent as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; credentialId: string },
+      null
+    >,
+    travelerRevokeAllAgents: (anyApi as any).agentConnections.travelerRevokeAllAgents as FunctionReference<
+      "mutation",
+      "public",
+      { token: string },
+      null
+    >,
+    travelerGetAgentSummary: (anyApi as any).agentConnections.travelerGetAgentSummary as FunctionReference<
+      "query",
+      "public",
+      { token: string; disconnectSeenAt?: number },
+      AgentSummary
+    >,
+    travelerGetRefusedAgentRequests: (anyApi as any).agentConnections.travelerGetRefusedAgentRequests as FunctionReference<
+      "query",
+      "public",
+      { token: string },
+      AgentRefusedRequests
     >,
   },
 } as const;
