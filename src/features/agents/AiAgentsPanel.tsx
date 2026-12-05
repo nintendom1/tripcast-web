@@ -50,7 +50,6 @@ function useNow(): number {
   return now;
 }
 
-/** The reached limits, each with when it frees up. Only the allowance earned so far this month can be spent. */
 type PoolLimits = AgentList["limits"];
 
 /** The server's limits when the list carries them, else the fallback. */
@@ -59,7 +58,8 @@ function poolLimitsFrom(limits: PoolLimits) {
   return POOL_LIMITS.map((limit) => ({ ...limit, ...limits[limit.monthKey] }));
 }
 
-function reachedLimits(pool: Pool, now: number, limits = poolLimitsFrom(undefined)): string[] {
+/** The reached limits, each with when it frees up. Only the allowance earned so far this month can be spent. */
+function reachedLimits(pool: Pool, now: number, limits: ReturnType<typeof poolLimitsFrom>): string[] {
   if (!pool) return [];
   const today = utcDay(now);
   const date = new Date(now);
