@@ -105,6 +105,7 @@ import { triggerCrash } from "../../debug/crashTrigger";
 import { getMapStyleResolution } from "../map/mapService";
 import { computeAutoState } from "../travelstate/autoStateCalc";
 import { IosSideloadProfileCountdown } from "./SideloadProfileCountdownRow";
+import { AppVersionSection } from "./AppVersionSection";
 import { LiveGpsSettings } from "./LiveGpsSettings";
 import { clearNativeRouteRecord, isAdaptiveLocationAvailable } from "../../native/locationWatcher";
 import { nativeLocationManager } from "../../native/nativeLocationManager";
@@ -2673,6 +2674,8 @@ function OptionsHome({
           </OptionsGroup>
         </OptionsSection>
       )}
+
+      <AppVersionSection />
 
       {role === "traveler" ? (
         <>
