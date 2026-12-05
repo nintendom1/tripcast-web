@@ -85,7 +85,7 @@ export function registerComponent(name: string, filePath: string): void {
 // ---------------------------------------------------------------------------
 
 // Secrets are always redacted — this regex is not user-configurable.
-const REDACT_KEYS = /token|secret|password|auth|apikey|api_key|email|phone|bearer|invite|reset/i;
+const REDACT_KEYS = /token|secret|password|auth|apikey|api_key|email|phone|bearer|invite|reset|connect/i;
 const LOCATION_KEYS = /^(lat|lon|lngLat|coords|location|position)$/i;
 const MAX_STR = 200;
 const MAX_DEPTH = 4;
