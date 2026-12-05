@@ -66,7 +66,7 @@ afterEach(() => {
 describe("AppVersionSection states", () => {
   it("shows the version, short revisions and up to date", async () => {
     await show();
-    expect(screen.getByText("Tripcast v4")).toBeInTheDocument();
+    expect(screen.getByText("Latest release: Tripcast v4")).toBeInTheDocument();
     expect(screen.getByText("Up to date as of the last check")).toBeInTheDocument();
     expect(screen.getAllByText("aaaaaaa")).toHaveLength(2);
     expect(screen.getByText("ccccccc")).toBeInTheDocument();
@@ -112,7 +112,7 @@ describe("AppVersionSection states", () => {
 
   it.each([
     ["nothing registered", status(null), "Not yet versioned"],
-    ["a frontend from before versioning", status("unknown-pre-v1"), "Tripcast v4"],
+    ["a frontend from before versioning", status("unknown-pre-v1"), "Latest release: Tripcast v4"],
   ])("cannot verify with %s", async (_name, answer, heading) => {
     client.query.mockResolvedValue(answer);
     await show();
@@ -168,7 +168,7 @@ describe("AppVersionSection cooldown", () => {
     now.mockReturnValue(1_000_000 + HOUR / 2);
     client.query.mockResolvedValue(status(BUILD, 5));
     await userEvent.click(checkButton());
-    await screen.findByText("Tripcast v5");
+    await screen.findByText("Latest release: Tripcast v5");
     expect(versionCalls()).toBe(2);
     view.unmount();
     now.mockReturnValue(1_000_000 + HOUR + 1);
@@ -182,7 +182,7 @@ describe("AppVersionSection cooldown", () => {
     client.query.mockRejectedValue(new Error("offline"));
     await userEvent.click(checkButton());
     await screen.findByText(/the update check failed/);
-    expect(screen.getByText("Tripcast v4")).toBeInTheDocument();
+    expect(screen.getByText("Latest release: Tripcast v4")).toBeInTheDocument();
     expect(screen.queryByText(/Up to date/)).not.toBeInTheDocument();
     expect(JSON.stringify(localStorage)).toBe(saved);
   });
@@ -198,7 +198,7 @@ describe("AppVersionSection cooldown", () => {
 
   it("shares one request between simultaneous mounts", async () => {
     render(<><AppVersionSection /><AppVersionSection /></>);
-    await waitFor(() => expect(screen.getAllByText("Tripcast v4")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("Latest release: Tripcast v4")).toHaveLength(2));
     expect(versionCalls()).toBe(1);
   });
 });

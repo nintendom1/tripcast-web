@@ -102,7 +102,7 @@ function AppVersionDetails() {
   const verifiable = check?.build === build && !!production && FULL_SHA.test(production);
   const outdated = build !== "dev" && verifiable && production !== build;
   const native = Capacitor.isNativePlatform();
-  const version = registered ? `Tripcast v${registered.version}` : check ? "Not yet versioned" : "Version unknown";
+  const version = registered ? `Latest release: Tripcast v${registered.version}` : check ? "Not yet versioned" : "Version unknown";
 
   let statusText: string | null = null;
   if (build === "dev") statusText = "Development build";
