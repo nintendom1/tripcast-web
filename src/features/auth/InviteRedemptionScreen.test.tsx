@@ -160,6 +160,77 @@ describe("InviteRedemptionScreen", () => {
     expect(mockRedeem).not.toHaveBeenCalled();
   });
 
+  it("accepts uppercase usernames and sends them lowercase", async () => {
+    const mockRedeem = vi.fn().mockResolvedValue({ token: "new-session-token" });
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
+    renderScreen();
+
+    await fillForm({ username: "Trail_Fox" });
+
+    expect(screen.queryByText(/letters, numbers, underscores, and hyphens/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(mockRedeem).toHaveBeenCalledWith(expect.objectContaining({ username: "trail_fox" }));
+  });
+
+  it("trims surrounding spaces before validating and sending the username", async () => {
+    const mockRedeem = vi.fn().mockResolvedValue({ token: "new-session-token" });
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
+    renderScreen();
+
+    await fillForm({ username: "  abc  " });
+
+    expect(screen.queryByText(/must be 3 to 30 characters/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(mockRedeem).toHaveBeenCalledWith(expect.objectContaining({ username: "abc" }));
+  });
+
+  it("rejects a username shorter than 3 characters after trimming", async () => {
+    const mockRedeem = vi.fn().mockResolvedValue({ token: "new-session-token" });
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
+    renderScreen();
+
+    await fillForm({ username: "  ab  " });
+
+    expect(screen.getByText(/must be 3 to 30 characters/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create account/i })).toBeDisabled();
+    expect(mockRedeem).not.toHaveBeenCalled();
+  });
+
+  it("accepts exactly 30 characters and rejects 31", async () => {
+    renderScreen();
+
+    await fillForm({ username: "a".repeat(30) });
+    expect(screen.queryByText(/must be 3 to 30 characters/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create account/i })).toBeEnabled();
+  });
+
+  it("rejects a username longer than 30 characters", async () => {
+    renderScreen();
+
+    await fillForm({ username: "a".repeat(31) });
+    expect(screen.getByText(/must be 3 to 30 characters/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create account/i })).toBeDisabled();
+  });
+
+  it("shows the username rule when the server rejects the username", async () => {
+    const mockRedeem = vi
+      .fn()
+      .mockRejectedValue(
+        new Error("Username may only contain letters, numbers, underscores, and hyphens."),
+      );
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
+    renderScreen();
+
+    await fillForm({ username: "trail_fox" });
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Username may only contain letters, numbers, underscores, and hyphens.",
+    );
+    expect(alert).not.toHaveTextContent("Failed to create account");
+  });
+
   it("calls onBack when Back button is clicked", async () => {
     renderScreen();
     await userEvent.click(screen.getByRole("button", { name: /back/i }));
