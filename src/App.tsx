@@ -15,6 +15,7 @@ import { Button } from "./components/ui/button";
 import LandingPage from "./features/auth/LandingPage";
 import LoginModal from "./features/auth/LoginModal";
 import type { OptionsView } from "./features/options/OptionsSheet";
+import type { ConnectTarget } from "./features/agents/ConnectAgentPage";
 import { TopBar, TripTicker, useTicker } from "./features/hud";
 import { PendingBreadcrumbPauseDialog } from "./features/hud/PendingBreadcrumbPauseDialog";
 import { SessionVerificationLiveControl } from "./features/auth/SessionVerificationLiveControl";
@@ -78,6 +79,7 @@ import {
 const TripMap = React.lazy(() => import("./features/map/TripMap"));
 const InviteRedemptionScreen = React.lazy(() => import("./features/auth/InviteRedemptionScreen"));
 const PasswordResetScreen = React.lazy(() => import("./features/auth/PasswordResetScreen"));
+const ConnectAgentPage = React.lazy(() => import("./features/agents/ConnectAgentPage"));
 const EndTripSheet = React.lazy(() => import("./features/endtrip/EndTripSheet"));
 const CreditsOverlay = React.lazy(() => import("./features/endtrip/CreditsOverlay"));
 import FollowerManagementPage from "./features/followers/FollowerManagementPage";
@@ -234,6 +236,15 @@ function usageMetric(resource: UsageResource | undefined): string {
   return `${resource ?? "databaseIo"}Estimate`;
 }
 
+/** The connect link of an AI agent: `?connect=<requestId>` or `?connect_error=<code>`. */
+function readConnectTarget(): ConnectTarget | null {
+  const params = new URLSearchParams(window.location.search);
+  const errorCode = params.get("connect_error");
+  if (errorCode !== null) return { errorCode };
+  const requestId = params.get("connect");
+  return requestId === null ? null : { requestId };
+}
+
 type AppProps = {
   convexReady: boolean;
 };
@@ -282,6 +293,16 @@ function ConnectedApp() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [pendingInviteToken, setPendingInviteToken] = useState(inviteToken);
   const [pendingResetToken, setPendingResetToken] = useState(resetToken);
+  const [connectTarget, setConnectTarget] = useState(readConnectTarget);
+
+  // The connect link leaves the address bar once read; the request is kept in state across sign-in.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("connect") && !url.searchParams.has("connect_error")) return;
+    url.searchParams.delete("connect");
+    url.searchParams.delete("connect_error");
+    history.replaceState(history.state, "", url);
+  }, []);
 
   const [session, setSession] = useState<StoredSession | null>(getStoredSession);
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
@@ -735,6 +756,30 @@ function ConnectedApp() {
   }
 
   // URL-param screens (no session required)
+  // A stored session still being verified falls through to that screen, unless the page needs no session.
+  if (
+    connectTarget &&
+    (!session || activeSessionCheck !== undefined || "errorCode" in connectTarget || window.top !== window.self)
+  ) {
+    return (
+      <Suspense fallback={<div className="flex h-dvh items-center justify-center">Loading...</div>}>
+        <ConnectAgentPage
+          target={connectTarget}
+          session={session && activeSessionCheck ? { token: session.token, role: activeSessionCheck.role } : null}
+          onSignInClick={() => setIsLoginModalOpen(true)}
+          onSignOut={() => void handleSignOut()}
+          onClose={() => setConnectTarget(null)}
+        />
+        <LoginModal
+          open={isLoginModalOpen}
+          onOpenChange={setIsLoginModalOpen}
+          onSignIn={handleSignIn}
+          initialView="traveler"
+        />
+      </Suspense>
+    );
+  }
+
   if (pendingResetToken) {
     return (
       <Suspense fallback={<div className="flex h-dvh items-center justify-center">Loading...</div>}>

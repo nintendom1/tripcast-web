@@ -143,7 +143,7 @@ function safeRoute(): string {
   const params = new URLSearchParams(window.location.search);
   const safeParams: string[] = [];
   params.forEach((value, key) => {
-    if (/token|secret|password|auth|apikey|api_key|email|phone|bearer|invite|reset/i.test(key)) return;
+    if (/token|secret|password|auth|apikey|api_key|email|phone|bearer|invite|reset|^connect$/i.test(key)) return;
     safeParams.push(`${key}=${value}`);
   });
   return `${window.location.pathname || "/"}${safeParams.length ? `?${safeParams.join("&")}` : ""}`;
