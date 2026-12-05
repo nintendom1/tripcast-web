@@ -1761,6 +1761,22 @@ export type TripSwitchImpact = {
 };
 
 // ---------------------------------------------------------------------------
+// App version types
+// ---------------------------------------------------------------------------
+
+export type AppVersion = {
+  version: number;
+  frontendCommit: string;
+  backendCommit: string;
+  registeredAt: number;
+};
+
+export type AppVersionStatus = {
+  registered: AppVersion | null;
+  runningBackendCommit: string;
+};
+
+// ---------------------------------------------------------------------------
 // API namespace
 // ---------------------------------------------------------------------------
 
@@ -3215,6 +3231,14 @@ export const tripcastApi = {
       "public",
       { token: string; tripId: string },
       null
+    >,
+  },
+  appVersion: {
+    getAppVersion: (anyApi as any).appVersion.getAppVersion as FunctionReference<
+      "query",
+      "public",
+      Record<string, never>,
+      AppVersionStatus
     >,
   },
 } as const;
