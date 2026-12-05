@@ -1,7 +1,7 @@
 // What a followed agent write does on the map.
 
 import React, { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { tripcastApi, type AgentWriteAction } from "../../convex/tripcastApi";
@@ -82,6 +82,7 @@ function Harness({ item }: { item: AgentOpenRequest }) {
   const [agentItem, setAgentItem] = useState<AgentOpenRequest | null>(item);
   return (
     <TripContextTestProvider value={{ ...trip, openPrivately: () => setTrip(viewingSummer()) }}>
+      <button type="button" onClick={() => setTrip(viewingSummer())}>switch trip</button>
       <TripMap token={TOKEN} role="traveler" agentItem={agentItem} onAgentItemTaken={() => setAgentItem(null)} />
     </TripContextTestProvider>
   );
@@ -99,6 +100,7 @@ const STORY = {
   occurredAt: 1_000,
   createdAt: 1_000,
 };
+const MISSION = { _id: "mission-1", lat: 34.7, lon: 135.5 };
 const ACTIVITY = { _id: "activity-1", title: "Ramen", startedAt: 1, lat: 35.6, lon: 139.7 };
 
 const cameraCenters = () => [...mocks.easeTo.mock.calls].map(([options]) => (options as { center?: number[] }).center);
@@ -117,10 +119,15 @@ describe("a followed agent write", () => {
     expect(isBusy()).toBe(true);
   });
 
-  it("opens the Mission detail", async () => {
-    answer(tripcastApi.missions.getMission, { _id: "mission-1" });
-    render(<Harness item={followed("create_mission", "mission-1")} />);
+  it.each([
+    ["this trip", AUTUMN.tripId],
+    ["another trip", SUMMER.tripId],
+  ])("opens the Mission detail on %s and focuses it", async (_, tripId) => {
+    measureSheets();
+    answer(tripcastApi.missions.getMission, MISSION);
+    render(<Harness item={followed("create_mission", "mission-1", tripId)} />);
     expect(await screen.findByTestId("mission-panel")).toHaveTextContent("mission-1");
+    await waitFor(() => expect(cameraCenters()).toContainEqual([MISSION.lon, MISSION.lat]));
     expect(isBusy()).toBe(false);
   });
 
@@ -161,6 +168,25 @@ describe("a followed agent write", () => {
     await waitFor(() => expect(mocks.query).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText("That item no longer exists.")).not.toBeInTheDocument();
+  });
+
+  it("is busy as Replay while an applied custom window loads", async () => {
+    let finish!: (manifest: unknown) => void;
+    mocks.query.mockImplementation(async (asked: unknown) =>
+      asked === tripcastApi.replayRoutes.manifest ? new Promise((resolve) => (finish = resolve)) : null,
+    );
+    render(<Harness item={followed("create_mission", "gone", AUTUMN.tripId, () => false)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Replay" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Custom date range/ }));
+    fireEvent.change(await screen.findByLabelText("Start"), { target: { value: "2026-06-02T09:00" } });
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "2026-06-03T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(isBusy()).toBe(true);
+    // Another trip's view by the time the manifest answers: the load ends with no replay.
+    fireEvent.click(screen.getByRole("button", { name: "switch trip" }));
+    await act(async () => finish({}));
+    await waitFor(() => expect(isBusy()).toBe(false));
   });
 
   it("reports a Traveler sheet as busy", async () => {

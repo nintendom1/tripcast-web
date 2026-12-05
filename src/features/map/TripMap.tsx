@@ -1587,6 +1587,8 @@ export default function TripMap({
   const [pendingOpenVoteId, setPendingOpenVoteId] = useState<string | null>(null);
   const [prefillImage, setPrefillImage] = useState<StoryImageDraft | undefined>();
   const [replayActive, setReplayActive] = useState(false);
+  // Apply and Reset close their sheets and load before `replayActive`; Follow AI Edits counts that as Replay.
+  const [replayWindowLoads, setReplayWindowLoads] = useState(0);
   const [replayPlayheadIndex, setReplayPlayheadIndex] = useState<number | null>(null);
   const [replaySpeed, setReplaySpeed] = useState(1);
   // Speed that actually drives playback timing. The finale forces a cinematic 0.5x
@@ -3205,7 +3207,7 @@ export default function TripMap({
         isReplaySpeedSheetOpen ||
         isReplayDateSheetOpen,
       placement: isPlacementMode,
-      replay: replayActive,
+      replay: replayActive || replayWindowLoads > 0,
     },
     { dockPane: activeDockTab === "missions", storyDetail: selectedStoryDetail !== null },
   );
@@ -4832,6 +4834,9 @@ export default function TripMap({
     setIsMessagingOpen(false);
     if (write.tool === "create_mission") {
       handleNavigateToMissionDetail(write.resultId, source);
+      if (write.follow && located) {
+        focusCoordinate(located, { trigger: "agent-follow:mission", sheetSelector: "[data-role='missions-sheet']" });
+      }
       return;
     }
     music.sfx("page");
@@ -5188,11 +5193,16 @@ export default function TripMap({
     if (replayActive) setIsReplaySettingsSheetOpen(true);
   }
 
+  function loadReplayWindow(source: ReplaySource) {
+    setReplayWindowLoads((loads) => loads + 1);
+    void startReplaySession(source).finally(() => setReplayWindowLoads((loads) => loads - 1));
+  }
+
   function handleApplyReplayWindow(startAt: number, endAt: number) {
     snappedReplayEventRef.current = null;
     setIsReplayDateSheetOpen(false);
     setIsReplaySettingsSheetOpen(false);
-    void startReplaySession({ mode: "custom", startAt: Math.max(startAt, cutoffPreview.cutoffAt ?? Number.NEGATIVE_INFINITY), endAt });
+    loadReplayWindow({ mode: "custom", startAt: Math.max(startAt, cutoffPreview.cutoffAt ?? Number.NEGATIVE_INFINITY), endAt });
     log.logInteraction("replay:window:apply", {
       startAt,
       endAt,
@@ -5204,7 +5214,7 @@ export default function TripMap({
     snappedReplayEventRef.current = null;
     setIsReplayDateSheetOpen(false);
     setIsReplaySettingsSheetOpen(false);
-    void startReplaySession({ mode: "beginning", startAt: cutoffPreview.cutoffAt ?? undefined, endAt: Date.now() });
+    loadReplayWindow({ mode: "beginning", startAt: cutoffPreview.cutoffAt ?? undefined, endAt: Date.now() });
     log.logInteraction("replay:window:reset");
   }
 

@@ -66,6 +66,8 @@ describe("follow queue", () => {
     const sent = event();
     target.addEventListener(sent.type, (e) => e.stopPropagation());
     target.dispatchEvent(sent);
+    // A tap ends with the finger lifting.
+    target.dispatchEvent(new Event("pointerup", { bubbles: true }));
     target.remove();
     expect(tickets[0].isCurrent()).toBe(false);
     vi.advanceTimersByTime(3 * FOLLOW_STEP_MS);
@@ -81,6 +83,16 @@ describe("follow queue", () => {
     dialog!.remove();
     vi.advanceTimersByTime(FOLLOW_STEP_MS);
     expect(opened).toEqual([]);
+  });
+
+  it.each(["pointerup", "pointercancel"])("opens nothing while a pointer is already down, until %s", (ending) => {
+    const pointer = (type: string) => window.dispatchEvent(Object.assign(new Event(type), { pointerId: 7 }));
+    pointer("pointerdown");
+    queue.push([write("a")]);
+    expect(opened).toEqual([]);
+    pointer(ending);
+    queue.push([write("b")]);
+    expect(opened).toEqual(["b"]);
   });
 
   it("checks busy again before each step and then clears the queue", () => {

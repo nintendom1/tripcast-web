@@ -35,7 +35,7 @@ describe("useIsBusy", () => {
     },
   );
 
-  it.each(["dialog", "alertdialog"])("is busy while any %s is on the page", (role) => {
+  it.each(["dialog", "alertdialog", "menu"])("is busy while any %s is on the page", (role) => {
     addDialog(role);
     expect(isBusy()).toBe(true);
   });

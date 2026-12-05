@@ -1,5 +1,5 @@
 // Whether the Traveler is busy, so that Follow AI Edits must not open anything. The app and the map each report the
-// state they own with `useIsBusy`; dialogs owned by other components are found on the page.
+// state they own with `useIsBusy`; dialogs and menus owned by other components are found on the page.
 import { useLayoutEffect } from "react";
 
 import { isTripsPaneOpen } from "../trips/paneExclusion";
@@ -38,7 +38,7 @@ export function setFollowOwned(owned: boolean): void {
 export function isBusy(): boolean {
   if (strict.size > 0 || isTripsPaneOpen()) return true;
   if (!followOwned && followable.size > 0) return true;
-  return Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+  return Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"]')).some(
     (dialog) => !(followOwned && dialog.matches(FOLLOWED_SHEETS)),
   );
 }

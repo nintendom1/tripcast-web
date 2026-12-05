@@ -25,6 +25,9 @@ export function createFollowQueue(open: FollowOpen) {
   let queue: AgentWriteAction[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
+  // Pointers already down (mid-pan, long-press) send no new event, so they are tracked.
+  const pointers = new Set<number>();
+  const busy = () => pointers.size > 0 || isBusy();
 
   function stop() {
     generation += 1;
@@ -32,6 +35,14 @@ export function createFollowQueue(open: FollowOpen) {
     clearTimeout(timer);
     timer = undefined;
   }
+
+  const onPointerDown = (event: Event) => pointers.add((event as PointerEvent).pointerId);
+  const onPointerEnd = (event: Event) => pointers.delete((event as PointerEvent).pointerId);
+  const POINTER_LISTENERS = [
+    ["pointerdown", onPointerDown],
+    ["pointerup", onPointerEnd],
+    ["pointercancel", onPointerEnd],
+  ] as const;
 
   function onInput() {
     stop();
@@ -41,7 +52,7 @@ export function createFollowQueue(open: FollowOpen) {
   function step() {
     timer = undefined;
     while (queue.length > 0) {
-      if (isBusy()) {
+      if (busy()) {
         stop();
         return;
       }
@@ -57,7 +68,7 @@ export function createFollowQueue(open: FollowOpen) {
 
   return {
     push(writes: AgentWriteAction[]) {
-      if (isBusy()) {
+      if (busy()) {
         stop();
         return;
       }
@@ -67,7 +78,10 @@ export function createFollowQueue(open: FollowOpen) {
     /** Listens for the Traveler's input until the returned function is called. */
     start() {
       INPUT_EVENTS.forEach((type) => window.addEventListener(type, onInput, { capture: true, passive: true }));
+      POINTER_LISTENERS.forEach(([type, on]) => window.addEventListener(type, on, { capture: true, passive: true }));
       return () => {
+        POINTER_LISTENERS.forEach(([type, on]) => window.removeEventListener(type, on, { capture: true }));
+        pointers.clear();
         INPUT_EVENTS.forEach((type) => window.removeEventListener(type, onInput, { capture: true }));
         onInput();
       };
