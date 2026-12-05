@@ -164,6 +164,7 @@ const TODAY_TRAVELER = [
   "watch auth:currentSession(token)",
   "watch checkpoints:listCheckpointMapPins(token)",
   "watch cloakingPins:travelerListCloakingPins(token)",
+  "watch agentConnections:travelerGetAgentSummary(token)",
   "watch currentActivity:travelerGetCurrentActivity(token)",
   "watch endTrip:getTripFinaleStatus(token)",
   "watch followers:followerCurrentSession(token)",
