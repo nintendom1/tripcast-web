@@ -222,6 +222,9 @@ const SEATTLE_CENTER: [number, number] = [-122.3321, 47.6062];
 // resume. A swipe-up-to-background fires both well within this window.
 const FOLLOW_RESTORE_GRACE_MS = 2000;
 
+/** How long a device fix counts as current without a newer one; after it the Traveler reads the server position again. */
+const OWN_FIX_FRESH_MS = 2 * 60_000;
+
 /** Map pins requested per page of `listTripMapPins` (the backend's page ceiling). */
 const PIN_PAGE_SIZE = 200;
 /** How long a Traveler's server backfill waits for the phone's first route answer: the phone answers in about a second, and a silent one must not leave the map with neither source. */
@@ -1742,9 +1745,21 @@ export default function TripMap({
       : all;
     return cutoffFiltered.filter((cp) => inReplayWindow(cp.happenedAt ?? cp.createdAt));
   }, [rawCheckpoints, cutoffPreview.cutoffAt, inReplayWindow]);
-  const storedTravelerLocation = useQuery(tripcastApi.travelerLocations.getTravelerLocation, {
-    token,
-  });
+  // The server position is only the Traveler's fallback behind the device's own fix, so a Traveler on the current trip
+  // with a recent fix does not subscribe (one fewer live subscription per Traveler upload). A fix goes stale after
+  // OWN_FIX_FRESH_MS without a newer one (e.g. a stalled watcher or revoked permission).
+  const [expiredOwnFix, setExpiredOwnFix] = useState<Fix | null>(null);
+  useEffect(() => {
+    if (!displayedFix) return;
+    const timeout = setTimeout(() => setExpiredOwnFix(displayedFix), OWN_FIX_FRESH_MS);
+    return () => clearTimeout(timeout);
+  }, [displayedFix]);
+  const hasOwnFix = role === "traveler" && showsLiveTraveler
+    && displayedFix !== expiredOwnFix && isFiniteRouteCoordinate(displayedFix);
+  const storedTravelerLocation = useQuery(
+    tripcastApi.travelerLocations.getTravelerLocation,
+    hasOwnFix ? "skip" : { token },
+  );
   const followerLocationExpired = useFreshUntil(role === "follower" ? storedTravelerLocation : null);
   const followerTravelerLocation = followerLocationExpired ? null : (storedTravelerLocation ?? null);
   // The JS publisher reads these two (whether it may record trail samples, and its sampler's last point), so they are
