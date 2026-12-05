@@ -50,7 +50,8 @@ export function useAgentWrites(
     if (nextEnd === null) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(nextEnd - Date.now(), 0) + 50, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [nextEnd]);
+    // `now` re-arms the timer after a capped wake-up (setTimeout tops out near 24.8 days).
+  }, [nextEnd, now]);
   const connectionCount = connections?.filter((c) => c.endsAt === null || c.endsAt > now).length;
   if (connectionCount !== undefined && connected !== connectionCount > 0) setConnected(connectionCount > 0);
 
