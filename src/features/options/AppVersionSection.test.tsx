@@ -67,7 +67,7 @@ describe("AppVersionSection states", () => {
   it("shows the version, short revisions and up to date", async () => {
     await show();
     expect(screen.getByText("Latest release: Tripcast v4")).toBeInTheDocument();
-    expect(screen.getByText("Up to date as of the last check")).toBeInTheDocument();
+    expect(screen.getByText("Up to date")).toBeInTheDocument();
     expect(screen.getAllByText("aaaaaaa")).toHaveLength(2);
     expect(screen.getByText("ccccccc")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
@@ -78,7 +78,7 @@ describe("AppVersionSection states", () => {
     vi.stubGlobal("location", { ...window.location, reload });
     client.query.mockResolvedValue(status(OTHER));
     await show();
-    expect(screen.getByText("A new version is available")).toBeInTheDocument();
+    expect(screen.getByText("Update available")).toBeInTheDocument();
     expect(screen.getByText("bbbbbbb")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(reload).not.toHaveBeenCalled();
@@ -89,14 +89,17 @@ describe("AppVersionSection states", () => {
   it("does not prompt for a backend-only change", async () => {
     client.query.mockResolvedValue({ ...status(), runningBackendCommit: OTHER });
     await show();
-    expect(screen.getByText("Up to date as of the last check")).toBeInTheDocument();
-    expect(screen.queryByText("A new version is available")).not.toBeInTheDocument();
+    expect(screen.getByText("Up to date")).toBeInTheDocument();
+    expect(screen.queryByText("Update available")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
   });
 
   it("sends native builds to TestFlight/Xcode without a reload", async () => {
     platform.native = true;
     client.query.mockResolvedValue(status(OTHER));
+    vi.stubGlobal("__APP_TREE__", "mine");
+    const history = ["newer", "mine"].map((sha) => ({ commit: { tree: { sha } } }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => history }));
     await show();
     expect(screen.getByText("Update the app from TestFlight/Xcode")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
@@ -183,7 +186,7 @@ describe("AppVersionSection cooldown", () => {
     await userEvent.click(checkButton());
     await screen.findByText(/the update check failed/);
     expect(screen.getByText("Latest release: Tripcast v4")).toBeInTheDocument();
-    expect(screen.queryByText(/Up to date/)).not.toBeInTheDocument();
+    expect(screen.getByText("Up to date")).toBeInTheDocument();
     expect(JSON.stringify(localStorage)).toBe(saved);
   });
 
@@ -193,7 +196,7 @@ describe("AppVersionSection cooldown", () => {
     client.query.mockResolvedValue(status(OTHER, 5));
     await show();
     expect(versionCalls()).toBe(2);
-    expect(screen.getByText("Up to date as of the last check")).toBeInTheDocument();
+    expect(screen.getByText("Up to date")).toBeInTheDocument();
   });
 
   it("shares one request between simultaneous mounts", async () => {
