@@ -116,7 +116,7 @@ export default function MissionCard({ Mission, role, token, isOwn, isHighlighted
           <span
             className="inline-flex w-fit items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em]"
             style={{
-              color: votesPersonality.color,
+              color: `color-mix(in oklab, ${votesPersonality.color} 40%, var(--foreground))`,
               background: `color-mix(in oklab, ${votesPersonality.color} 12%, transparent)`,
             }}
           >
