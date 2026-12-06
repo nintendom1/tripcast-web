@@ -76,4 +76,33 @@ describe("PasswordResetScreen", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/expired/i);
   });
+
+  it.each([
+    ["a thrown error", () => vi.fn().mockRejectedValue(new Error("expired"))],
+    ["a failure result", () => vi.fn().mockResolvedValue({ ok: false, error: "expired" })],
+  ])("shows the same message and stays on the form for %s", async (_shape, makeMock) => {
+    vi.mocked(convexReact.useMutation).mockReturnValue(makeMock() as any);
+    renderScreen();
+
+    await fillForm();
+    await userEvent.click(screen.getByRole("button", { name: /update password/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This reset link has expired. Ask the traveler for a new one.",
+    );
+    expect(screen.queryByText(/password updated/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /update password/i })).toBeEnabled();
+    expect(mockOnDone).not.toHaveBeenCalled();
+  });
+
+  it("shows done state when a successful result includes ok", async () => {
+    const consumeReset = vi.fn().mockResolvedValue({ ok: true });
+    vi.mocked(convexReact.useMutation).mockReturnValue(consumeReset as any);
+    renderScreen();
+
+    await fillForm();
+    await userEvent.click(screen.getByRole("button", { name: /update password/i }));
+
+    expect(await screen.findByText(/password updated/i)).toBeInTheDocument();
+  });
 });

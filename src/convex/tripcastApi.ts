@@ -7,6 +7,9 @@ import type { FunctionReference } from "convex/server";
 
 export type Role = "traveler" | "follower";
 
+// Sign-in can return a failure result.
+export type SignInFailure = { ok: false; error: string };
+
 export type StoryImageSize = "compact" | "medium" | "large";
 
 export type CheckpointSource = "right_click" | "tap_add_mode" | "long_press" | "current_activity" | "inline_form" | "fan_menu" | "replay_breadcrumb";
@@ -2975,7 +2978,7 @@ export const tripcastApi = {
       "mutation",
       "public",
       { username: string; password: string; rememberMe: boolean },
-      { token: string }
+      { ok?: true; token: string } | SignInFailure
     >,
     followerSignOut: (anyApi as any).followers.followerSignOut as FunctionReference<
       "mutation",
@@ -2999,7 +3002,7 @@ export const tripcastApi = {
         termsVersion: string;
         privacyVersion: string;
       },
-      { token: string; username: string }
+      { ok?: true; token: string; username: string } | SignInFailure
     >,
     getInviteStatus: (anyApi as any).followers.getInviteStatus as FunctionReference<
       "query",
@@ -3069,7 +3072,7 @@ export const tripcastApi = {
       "mutation",
       "public",
       { resetToken: string; newPassword: string },
-      null
+      { ok: true } | SignInFailure | null
     >,
   },
   cloakingPins: {

@@ -147,6 +147,38 @@ describe("InviteRedemptionScreen", () => {
     expect(alert).toHaveTextContent(/taken/i);
   });
 
+  it.each([
+    ["a thrown error", () => vi.fn().mockRejectedValue(new Error("username already taken"))],
+    ["a failure result", () => vi.fn().mockResolvedValue({ ok: false, error: "username already taken" })],
+  ])("shows the same message and does not sign in for %s", async (_shape, makeMock) => {
+    vi.mocked(convexReact.useMutation).mockReturnValue(makeMock() as any);
+    renderScreen();
+
+    await fillForm();
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That username is already taken. Please choose another.",
+    );
+    expect(mockOnSignIn).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /create account/i })).toBeEnabled();
+  });
+
+  it("signs in when a successful result includes ok", async () => {
+    const mockRedeem = vi
+      .fn()
+      .mockResolvedValue({ ok: true, token: "new-session-token", username: "alice" });
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
+    renderScreen();
+
+    await fillForm();
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    expect(mockOnSignIn).toHaveBeenCalledWith(
+      expect.objectContaining({ token: "new-session-token" }),
+    );
+  });
+
   it("blocks usernames with spaces before redemption", async () => {
     const mockRedeem = vi.fn().mockResolvedValue({ token: "new-session-token" });
     vi.mocked(convexReact.useMutation).mockReturnValue(mockRedeem as any);
