@@ -84,6 +84,36 @@ describe("FollowerLoginScreen", () => {
     expect(alert).toHaveTextContent(/15 minutes/i);
   });
 
+  it.each([
+    ["a thrown error", () => vi.fn().mockRejectedValue(new Error("Access revoked"))],
+    ["a failure result", () => vi.fn().mockResolvedValue({ ok: false, error: "Access revoked" })],
+  ])("shows the same message and does not sign in for %s", async (_shape, makeMock) => {
+    vi.mocked(convexReact.useMutation).mockReturnValue(makeMock() as any);
+    renderScreen();
+
+    await userEvent.type(screen.getByPlaceholderText("your-username"), "alice");
+    await userEvent.type(screen.getByLabelText(/^password$/i), "wrongpass");
+    await userEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Access to this trip has been revoked.",
+    );
+    expect(mockOnSignIn).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled();
+  });
+
+  it("signs in when a successful result includes ok", async () => {
+    const mockSignIn = vi.fn().mockResolvedValue({ ok: true, token: "tok-123" });
+    vi.mocked(convexReact.useMutation).mockReturnValue(mockSignIn as any);
+    renderScreen();
+
+    await userEvent.type(screen.getByPlaceholderText("your-username"), "alice");
+    await userEvent.type(screen.getByLabelText(/^password$/i), "password123");
+    await userEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+    expect(mockOnSignIn).toHaveBeenCalledWith(expect.objectContaining({ token: "tok-123" }));
+  });
+
   it("calls onShowTravelerLogin when traveler link is clicked", async () => {
     renderScreen();
     await userEvent.click(screen.getByText(/sign in as traveler/i));

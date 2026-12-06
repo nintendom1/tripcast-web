@@ -47,6 +47,7 @@ export default function FollowerLoginScreen({
     setIsPending(true);
     try {
       const result = await signIn({ username: username.trim(), password, rememberMe });
+      if (result.ok === false) throw new Error(result.error);
       onSignIn({
         token: result.token,
         role: "follower",

@@ -135,6 +135,7 @@ export default function InviteRedemptionScreen({
         termsVersion: TERMS_VERSION,
         privacyVersion: PRIVACY_VERSION,
       });
+      if (result.ok === false) throw new Error(result.error);
       onSignIn({
         token: result.token,
         role: "follower",

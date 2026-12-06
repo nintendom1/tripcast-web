@@ -44,7 +44,8 @@ export default function PasswordResetScreen({ resetToken, onDone }: PasswordRese
     setError(null);
     setIsPending(true);
     try {
-      await consumePasswordReset({ resetToken, newPassword: password });
+      const result = await consumePasswordReset({ resetToken, newPassword: password });
+      if (result?.ok === false) throw new Error(result.error);
       setIsDone(true);
     } catch (err) {
       setError(friendlyError(err));
