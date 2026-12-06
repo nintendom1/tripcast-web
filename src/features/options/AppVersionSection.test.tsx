@@ -222,3 +222,91 @@ describe("app shell", () => {
     expect(subscribed).not.toContain("appVersion:getAppVersion");
   });
 });
+
+describe("AppVersionSection in the app", () => {
+  /** Production's history, newest first, as the file contents of each commit. */
+  function github(...trees: string[]) {
+    const history = trees.map((sha) => ({ commit: { tree: { sha } } }));
+    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => history });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+  const chip = (label: string) => screen.queryByText(label, { exact: true });
+  const noChip = () => ["Up to date", "Update available", "Dev"].forEach((label) => expect(chip(label)).not.toBeInTheDocument());
+
+  beforeEach(() => {
+    platform.native = true;
+    vi.stubGlobal("__APP_TREE__", "mine");
+    client.query.mockResolvedValue(status(OTHER));
+  });
+
+  it.each([
+    ["its files are production's newest, as after a squash merge", ["mine", "older"], "Up to date"],
+    ["its files are an older production commit", ["newer", "mine"], "Update available"],
+    ["its files are not in production's history", ["newer", "older"], "Dev"],
+  ])("when %s", async (_name, trees, label) => {
+    const fetch = github(...trees);
+    await show();
+    expect(chip(label)).toBeInTheDocument();
+    expect(fetch.mock.calls[0][0]).toContain(`sha=${OTHER}`);
+  });
+
+  it("is up to date at production's commit without asking GitHub", async () => {
+    const fetch = github();
+    client.query.mockResolvedValue(status(BUILD));
+    await show();
+    expect(chip("Up to date")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("is Dev with uncommitted changes, even at production's commit", async () => {
+    const fetch = github("mine");
+    vi.stubGlobal("__APP_DIRTY__", true);
+    client.query.mockResolvedValue(status(BUILD));
+    await show();
+    expect(chip("Dev")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("never asks GitHub on the web", async () => {
+    const fetch = github("mine");
+    platform.native = false;
+    await show();
+    expect(chip("Update available")).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not reuse a clean build's check for a dirty build of the same commit", async () => {
+    github("mine");
+    (await show()).unmount();
+    vi.stubGlobal("__APP_DIRTY__", true);
+    await show();
+    expect(versionCalls()).toBe(2);
+    expect(chip("Dev")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["is unreachable", () => Promise.reject(new Error("offline"))],
+    ["refuses", () => Promise.resolve({ ok: false })],
+  ])("shows no chip when GitHub %s on the first check", async (_name, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    await show();
+    noChip();
+    expect(screen.getByText("Unable to verify")).toBeInTheDocument();
+    expect(screen.getByText("Latest release: Tripcast v4")).toBeInTheDocument();
+  });
+
+  it("keeps the last chip when GitHub fails, but not once production moved", async () => {
+    const fetch = github("mine");
+    await show();
+    fetch.mockRejectedValue(new Error("offline"));
+    await userEvent.click(checkButton());
+    await settled();
+    expect(chip("Up to date")).toBeInTheDocument();
+
+    client.query.mockResolvedValue(status("d".repeat(40), 5));
+    await userEvent.click(checkButton());
+    await screen.findByText("Latest release: Tripcast v5");
+    noChip();
+  });
+});
