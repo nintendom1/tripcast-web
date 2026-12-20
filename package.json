@@ -7,6 +7,7 @@
     "npm": ">=11.10.0"
   },
   "scripts": {
+    "prepare": "node scripts/private-links.mjs install",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:cap": "tsc -b && vite build --mode capacitor",

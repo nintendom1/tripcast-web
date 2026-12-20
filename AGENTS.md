@@ -18,8 +18,9 @@ When given a brief path, you are a worker:
 - Before changing native iOS behavior, a public backend API, or Traveler-produced data consumed by Followers, compare both repos against `main`: the iOS code on `main` must still write to the candidate backend and the Follower web code on `main` must still query and render the data. Removed or newly required arguments, renamed functions, changed field types/nullability, and new unhandled enum values are breaking unless the user approves a coordinated rollout.
 - All Convex calls that require auth pass an explicit `token`; do not use `clientId`.
 - Do not commit secrets, `.env`, or `.env.local`. Gitleaks is part of commit/PR work: before pushing run `gitleaks git --config .gitleaks.toml --redact --verbose .` (CI scans full history). In docs use placeholders the `tripcast-convex-url` rule won't match, e.g. `https://<your-slug>.convex.cloud`.
-- Keep UI barebones for this phase and use MapLibre GL JS; do not add paid or token-based map providers.
-- After two failed attempts, stop, summarize what failed, and propose the next attempt.
+- Public repo: no AI-session or dashboard links in files, commits or PRs.
+- Keep UI barebones for now; use MapLibre GL JS, no paid or token-based map providers.
+- After two failed attempts, stop and report what failed and what to try next.
 
 ## Four Principles
 
@@ -30,12 +31,12 @@ When given a brief path, you are a worker:
 
 ## Project
 
-React/Vite frontend (MapLibre GL JS, Base UI). Roles: Traveler (admin/write), Follower (read/vote). Convex functions belong to `tripcast-backend`.
+React/Vite frontend (Base UI). Roles: Traveler (admin/write), Follower (read/vote). Convex functions belong to `tripcast-backend`.
 
 ## Commands
 
-- `npm install`. `npm run dev` exists but is not available to agents.
-- `npm run -s v` validates quietly with one OK or FAIL line; `-- --fast` skips the Storybook project while iterating.
+- `npm install`. `npm run dev` is not for agents.
+- `npm run -s v` validates with one OK or FAIL line; `-- --fast` skips Storybook while iterating.
 - Before claiming a code task complete, `npm run validate` must pass (`lint:terms:report`, `tsc -b`, `eslint .`, `vitest run`).
 - `node scripts/agent/trip-audit.mjs` counts raw trip calls that bypass `useTripQuery`/`useTripMutation`; `scope.mjs <brief.md>` checks changes against OWNED.
 

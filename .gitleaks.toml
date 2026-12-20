@@ -12,3 +12,28 @@ tags = ["convex", "deployment-url"]
   [rules.allowlist]
   description = "docs(README): placeholder example URL, not a real deployment"
   commits = ["2ede0622cd3c748402019b9c9db8cefc303c3d77"]
+
+# Mirrors PATTERNS in scripts/private-links.mjs.
+[[rules]]
+id = "private-link-claude"
+description = "Private Claude session, chat, artifact or project link"
+regex = '''(?i)claude\.ai/(?:code|chat|share|artifact|project)/[a-z0-9_-]'''
+tags = ["private-link"]
+
+[[rules]]
+id = "private-link-chatgpt"
+description = "Private ChatGPT or Codex link"
+regex = '''(?i)chatgpt\.com/(?:codex|c|s|share|g/g-p-[a-z0-9_-]+/c)/[a-z0-9_-]'''
+tags = ["private-link"]
+
+[[rules]]
+id = "private-link-openai-chat"
+description = "Private ChatGPT link (old host)"
+regex = '''(?i)chat\.openai\.com/(?:c|share)/[a-z0-9_-]'''
+tags = ["private-link"]
+
+[[rules]]
+id = "private-link-convex-dashboard"
+description = "Convex dashboard team or deployment page"
+regex = '''(?i)dashboard\.convex\.dev/[a-z0-9_-]'''
+tags = ["private-link"]
