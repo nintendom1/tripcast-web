@@ -15,6 +15,7 @@ describe("DEFAULT_DISPLAY_LAYOUT", () => {
       hingeAngle: null,
       foldRect: null,
       verticalBarEdge: null,
+      safeInsets: null,
     });
   });
 });
@@ -39,6 +40,7 @@ describe("applyDisplayLayout", () => {
       hingeAngle: 120,
       foldRect: { x: 10, y: 20, width: 30, height: 40 },
       verticalBarEdge: "left",
+      safeInsets: null,
     };
     applyDisplayLayout(root, layout);
     expect(root.dataset.split).toBe("true");
@@ -55,10 +57,24 @@ describe("applyDisplayLayout", () => {
       ...DEFAULT_DISPLAY_LAYOUT,
       foldRect: { x: 1, y: 2, width: 3, height: 4 },
       verticalBarEdge: "right",
+      safeInsets: null,
     });
     applyDisplayLayout(root, DEFAULT_DISPLAY_LAYOUT);
     expect(root.style.getPropertyValue("--fold-left")).toBe("");
     expect(root.style.getPropertyValue("--fold-height")).toBe("");
     expect(root.hasAttribute("data-vbar-edge")).toBe(false);
+  });
+  it("sets the native safe-area variables when native supplies insets, and clears them when it does not", () => {
+    const root = document.createElement("div");
+    applyDisplayLayout(root, {
+      ...DEFAULT_DISPLAY_LAYOUT,
+      safeInsets: { top: 0, right: 84, bottom: 34, left: 0 },
+    });
+    expect(root.style.getPropertyValue("--native-safe-right")).toBe("84px");
+    expect(root.style.getPropertyValue("--native-safe-bottom")).toBe("34px");
+    expect(root.style.getPropertyValue("--native-safe-left")).toBe("0px");
+    applyDisplayLayout(root, DEFAULT_DISPLAY_LAYOUT);
+    expect(root.style.getPropertyValue("--native-safe-right")).toBe("");
+    expect(root.style.getPropertyValue("--native-safe-bottom")).toBe("");
   });
 });

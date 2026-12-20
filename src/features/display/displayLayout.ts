@@ -13,6 +13,11 @@ export interface DisplayLayout {
   foldRect: { x: number; y: number; width: number; height: number } | null;
   /** Where iOS puts its vertical bars. */
   verticalBarEdge: "left" | "right" | null;
+  /**
+   * The window's safe-area insets as UIKit reports them, in CSS px. WKWebView reports 0 for
+   * `env(safe-area-inset-*)` on the Duo's side strip, so native supplies them; null means "use env()".
+   */
+  safeInsets: { top: number; right: number; bottom: number; left: number } | null;
 }
 
 /** Native plugin `DisplayLayout` (Swift `DisplayLayoutPlugin`). */
@@ -31,6 +36,7 @@ export const DEFAULT_DISPLAY_LAYOUT: DisplayLayout = {
   hingeAngle: null,
   foldRect: null,
   verticalBarEdge: null,
+  safeInsets: null,
 };
 
 const NativeDisplayLayout = registerPlugin<DisplayLayoutPlugin>("DisplayLayout");
@@ -51,6 +57,10 @@ export function applyDisplayLayout(root: HTMLElement, layout: DisplayLayout): vo
   root.dataset.split = layout.split ? "true" : "false";
   if (layout.verticalBarEdge) root.dataset.vbarEdge = layout.verticalBarEdge;
   else delete root.dataset.vbarEdge;
+  for (const side of ["top", "right", "bottom", "left"] as const) {
+    if (layout.safeInsets) root.style.setProperty(`--native-safe-${side}`, `${layout.safeInsets[side]}px`);
+    else root.style.removeProperty(`--native-safe-${side}`);
+  }
   for (const [name, key] of FOLD_VARS) {
     if (layout.foldRect) root.style.setProperty(name, `${layout.foldRect[key]}px`);
     else root.style.removeProperty(name);
