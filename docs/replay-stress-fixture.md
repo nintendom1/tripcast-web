@@ -50,4 +50,4 @@ Bulk Import accepts at most 100 entries per commit. Generate multiple files with
 
 ## Cleanup
 
-Each import inserts new breadcrumb rows; importing the same file twice is not idempotent. Record the time range printed by the generator, then remove the fixture from **Options → Live Trail → Delete breadcrumbs in Range** after testing.
+Each import inserts new breadcrumb rows; importing the same file twice is not idempotent. Record the time range printed by the generator, then remove the fixture from **Options → Live Trail → Delete all breadcrumbs in Range** after testing.
