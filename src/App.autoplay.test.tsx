@@ -66,6 +66,10 @@ vi.mock("./features/onboarding/introUtils", () => ({
   markLocalIntroSeen: vi.fn(),
 }));
 
+/** The end time the server reports; `byTrip` overrides it for a finale asked about a named trip. */
+let endedAtNow = 1000;
+let endedAtByTrip: Record<string, number> = {};
+
 function setupSessionMocks(role: "traveler" | "follower", creditsEnded = false) {
   vi.mocked(authLib.getStoredSession).mockReturnValue({
     token: "test-token",
@@ -79,7 +83,15 @@ function setupSessionMocks(role: "traveler" | "follower", creditsEnded = false) 
       return { role, sessionId: "test-session" };
     }
     if (query === tripcastApi.endTrip.getTripFinaleStatus) {
-      return { ended: creditsEnded };
+      const asked = (args[1] as { tripId?: string } | undefined)?.tripId;
+      return { ended: creditsEnded, endedAt: (asked && endedAtByTrip[asked]) || endedAtNow };
+    }
+    // A server with multi-trip off: it answers, and names no trip.
+    if (query === tripcastApi.trips.getCurrentTrip) {
+      return args[1] === "skip" ? undefined : { multiTripEnabled: false };
+    }
+    if (query === tripcastApi.followers.getEffectiveTrip) {
+      return args[1] === "skip" ? undefined : null;
     }
     return undefined;
   });
@@ -87,8 +99,146 @@ function setupSessionMocks(role: "traveler" | "follower", creditsEnded = false) 
   vi.mocked(convexReact.useMutation).mockReturnValue(vi.fn() as any);
 }
 
+// Options is mocked to its one concern here: the manual way back to the credits.
+vi.mock("./features/options/OptionsSheet", () => ({
+  default: ({ onViewCredits }: any) => <button onClick={onViewCredits}>Options View Credits</button>,
+}));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  endedAtNow = 1000;
+  endedAtByTrip = {};
+});
+
+type Role = "traveler" | "follower";
+
+/** Session mocks for a multi-trip server whose shared (or followed) trip is `tripId`. */
+function setupTripMocks(role: Role, tripId: string, ended = true, tripQuery: "answers" | "loading" | "fails" = "answers") {
+  setupSessionMocks(role, ended);
+  const base = vi.mocked(convexReact.useQuery).getMockImplementation()!;
+  vi.mocked(convexReact.useQuery).mockImplementation((...args: any[]) => {
+    const isTripQuery = args[0] === tripcastApi.trips.getCurrentTrip || args[0] === tripcastApi.followers.getEffectiveTrip;
+    if (isTripQuery && args[1] !== "skip") {
+      if (tripQuery === "loading") return undefined;
+      if (tripQuery === "fails") throw new Error("trip query failed");
+    }
+    if (args[0] === tripcastApi.trips.getCurrentTrip) {
+      return args[1] === "skip" ? undefined : { multiTripEnabled: true, tripId, title: "Sample Trip", isLegacy: false };
+    }
+    if (args[0] === tripcastApi.followers.getEffectiveTrip) {
+      return args[1] === "skip" ? undefined : { tripId, title: "Sample Trip", isLegacy: false };
+    }
+    return (base as any)(...args);
+  });
+}
+
+/** One app load: waits for the map, reports whether the credits opened, and unmounts. */
+async function loadApp(): Promise<boolean> {
+  const view = render(<App convexReady={true} />);
+  await screen.findByTestId("trip-map");
+  await act(async () => {});
+  const opened = screen.queryByTestId("credits-active") !== null;
+  view.unmount();
+  return opened;
+}
+
+describe.each<Role>(["traveler", "follower"])("App: credits auto-play once per device (%s)", (role) => {
+  it("opens on the first load of an ended trip and not on the second", async () => {
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+    expect(JSON.parse(localStorage.getItem("tripcast.creditsSeenEndings") ?? "[]")).toEqual([1000]);
+    expect(await loadApp()).toBe(false);
+  });
+
+  it("still opens once for another ended trip", async () => {
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+    endedAtNow = 2000;
+    setupTripMocks(role, "trip-b");
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+  });
+
+  it("opens once when the server names no trip", async () => {
+    setupSessionMocks(role, true);
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+  });
+
+  it("neither opens nor marks an active trip", async () => {
+    setupTripMocks(role, "trip-a", false);
+    expect(await loadApp()).toBe(false);
+    expect(localStorage.getItem("tripcast.creditsSeenEndings")).toBeNull();
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+  });
+
+  it("waits for the trip to be named, then opens once and marks it seen", async () => {
+    setupTripMocks(role, "trip-a", true, "loading");
+    expect(await loadApp()).toBe(false);
+    expect(localStorage.getItem("tripcast.creditsSeenEndings")).toBeNull();
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+    expect(JSON.parse(localStorage.getItem("tripcast.creditsSeenEndings") ?? "[]")).toEqual([1000]);
+    expect(await loadApp()).toBe(false);
+  });
+
+  it("does not replay a seen ending when the trip query fails, and does not play an unseen one", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+    setupTripMocks(role, "trip-a", true, "fails");
+    expect(await loadApp()).toBe(false);
+    endedAtNow = 2000;
+    expect(await loadApp()).toBe(false);
+    expect(JSON.parse(localStorage.getItem("tripcast.creditsSeenEndings") ?? "[]")).toEqual([1000]);
+    quiet.mockRestore();
+  });
+
+  it("plays again when the trip is re-ended with a new end time", async () => {
+    setupTripMocks(role, "trip-a");
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+    endedAtNow = 2000;
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+  });
+
+  it("behaves the same with multi-trip off", async () => {
+    setupSessionMocks(role, true);
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+    endedAtNow = 2000;
+    expect(await loadApp()).toBe(true);
+    expect(await loadApp()).toBe(false);
+  });
+});
+
+describe("App: credits for a Traveler whose finale differs by trip", () => {
+  it("judges the ending of the named trip, not the untagged one", async () => {
+    endedAtByTrip = { "trip-a": 3000 };
+    setupTripMocks("traveler", "trip-a");
+    expect(await loadApp()).toBe(true);
+    expect(JSON.parse(localStorage.getItem("tripcast.creditsSeenEndings") ?? "[]")).toEqual([3000]);
+    expect(await loadApp()).toBe(false);
+  });
+});
+
+describe("App: manual credits", () => {
+  it("opens from Options after the credits were seen", async () => {
+    localStorage.setItem("tripcast.creditsSeenEndings", "[1000]");
+    setupTripMocks("traveler", "trip-a");
+    render(<App convexReady={true} />);
+    await screen.findByTestId("trip-map");
+    expect(screen.queryByTestId("credits-overlay")).not.toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByText("Options View Credits").click();
+    });
+
+    expect(await screen.findByTestId("credits-overlay")).toBeInTheDocument();
+  });
 });
 
 describe("App: Auto-Play Trip Complete", () => {

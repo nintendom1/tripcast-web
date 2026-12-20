@@ -27,6 +27,7 @@ import { SessionVerificationLiveControl } from "./features/auth/SessionVerificat
 import { markLocalIntroSeen } from "./features/onboarding/introUtils";
 import { FullScreenErrorFallback } from "./components/resilience/ErrorFallbacks";
 import { FeatureBoundary } from "./components/resilience/FeatureBoundary";
+import { CreditsAutoPlay } from "./features/endtrip/CreditsAutoPlay";
 import { PendingNotice } from "./components/resilience/PendingNotice";
 import { useDelayedPending } from "./components/resilience/useDelayedPending";
 import { useOnlineStatus } from "./components/resilience/useOnlineStatus";
@@ -524,28 +525,20 @@ function ConnectedApp() {
     };
   }, []);
 
-  // Auto-play credits finale when the trip is already ended on app load.
-  // Respects priority flows (intro sequence) and fires once per session.
-  useEffect(() => {
-    if (
-      finaleStatus?.ended &&
+  // Auto-play credits finale when the trip is already ended on app load: once per device and trip (`CreditsAutoPlay`),
+  // and at most once per app load. Respects priority flows (intro sequence).
+  const creditsAutoPlayReady = Boolean(
+    finaleStatus?.ended &&
       mapLoaded &&
       !hasAutoOpenedCredits &&
       !isIntroReplayOpen &&
-      !isCreateAccountIntroOpen
-    ) {
-      setCreditsTripId(sharedTripId);
-      setIsCreditsOpen(true);
-      setHasAutoOpenedCredits(true);
-    }
-  }, [
-    sharedTripId,
-    finaleStatus?.ended,
-    mapLoaded,
-    hasAutoOpenedCredits,
-    isIntroReplayOpen,
-    isCreateAccountIntroOpen,
-  ]);
+      !isCreateAccountIntroOpen,
+  );
+  const autoPlayCredits = useCallback(() => {
+    setCreditsTripId(sharedTripId);
+    setIsCreditsOpen(true);
+    setHasAutoOpenedCredits(true);
+  }, [sharedTripId]);
 
   // Daily-visit scoring: fire once per session token after the session
   // validates. Idempotent + no-op server-side when there is no scoring
@@ -947,6 +940,12 @@ function ConnectedApp() {
     <TripContextProvider token={session.token} role={role}>
       <LivePublishingBridge token={session.token} role={role} gpsSuppressedUntil={gpsSuppressedUntil} />
       <ShellTripBridge onSharedTrip={reportSharedTrip} shellTripRef={shellTripRef} />
+      <CreditsAutoPlay
+        ready={creditsAutoPlayReady}
+        endedAt={finaleStatus?.endedAt}
+        sharedTripId={sharedTripId}
+        onPlay={autoPlayCredits}
+      />
       {screen}
       {role === "traveler" ? (
         // A failing agent query only silences the notices.
