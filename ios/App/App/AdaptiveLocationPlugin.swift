@@ -202,7 +202,7 @@ public final class AdaptiveLocationPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func getLocalTrailSnapshot(_ call: CAPPluginCall) {
-        guard UIApplication.shared.applicationState == .active else {
+        guard SceneForeground.isActive else {
             call.reject("Local trail snapshots are foreground-only")
             return
         }

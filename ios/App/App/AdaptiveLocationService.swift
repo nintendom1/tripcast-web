@@ -81,7 +81,7 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     private var motionState = "unknown"
     private var motionConfidence = "unknown"
     private var motionChangedAt = Date.distantPast
-    private var isApplicationForeground = UIApplication.shared.applicationState == .active
+    private var isApplicationForeground = SceneForeground.isActive
     private var suppressedBridgeEventCount = 0
     private var startRetryCount = 0
     private var cachedPublishingState: JSObject = [

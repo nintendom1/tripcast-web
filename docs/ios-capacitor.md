@@ -5,9 +5,18 @@ locked / in a pocket**. Built around **free Apple ID signing** (no $99/yr fee), 
 app is **device-only** and the provisioning profile **expires every 7 days** — renew and re-deploy
 it before the countdown reaches zero.
 
-> Capacitor core, CLI, and iOS are pinned to **8.4.0**. Background location uses
+> Capacitor core, CLI, and iOS are pinned to **8.5.3**. Background location uses
 > `@capgo/background-geolocation` 8.0.40. Keep those versions aligned when upgrading the native
 > toolchain.
+>
+>
+> **UIScene lifecycle.** The app uses the UIScene lifecycle (required by the iOS 27 SDK) with one
+> window (`UIApplicationSupportsMultipleScenes = false`). `SceneDelegate.swift` creates the window
+> and `BridgeViewController` in code, forwards URL opens and user activities to Capacitor's
+> `SceneDelegateProxy`, and owns the foreground/background hooks
+> (`sceneDidBecomeActive`/`sceneDidEnterBackground`) that tell `AdaptiveLocationService` the app
+> state. `AppDelegate` keeps launch, notification-category and scene-configuration setup only.
+> Foreground checks use `SceneForeground.isActive` (key scene `activationState`).
 >
 > The `ios/` native project is versioned. Do not run `npx cap add ios` in an existing checkout.
 

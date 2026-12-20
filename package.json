@@ -32,9 +32,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
-    "@capacitor/cli": "8.4.0",
-    "@capacitor/core": "8.4.0",
-    "@capacitor/ios": "8.4.0",
+    "@capacitor/cli": "8.5.3",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/ios": "8.5.3",
     "@capacitor/status-bar": "8.0.2",
     "@capgo/background-geolocation": "8.0.40",
     "@fontsource-variable/geist": "^5.2.8",
