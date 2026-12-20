@@ -61,7 +61,7 @@ export function TripReplayHud({
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: 16, opacity: 0 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      className="pointer-events-auto absolute bottom-[88px] left-1/2 z-[21] flex w-[calc(100%-24px)] max-w-[390px] -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--bg-card)]/80 p-3 text-[var(--ink-1)] shadow-[var(--shadow-card)] backdrop-blur-2xl"
+      className="pointer-events-auto absolute bottom-[88px] left-1/2 z-[21] flex w-[calc(100%-24px-var(--safe-left)-var(--safe-right))] max-w-[390px] ml-[calc((var(--safe-left)-var(--safe-right))/2)] -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--bg-card)]/80 p-3 text-[var(--ink-1)] shadow-[var(--shadow-card)] backdrop-blur-2xl"
       role="group"
       aria-label="Trip Replay"
       data-replay-hud=""
@@ -72,7 +72,7 @@ export function TripReplayHud({
           type="button"
           onClick={onOpenSettings}
           aria-label="Open replay settings"
-          className="flex min-w-[72px] flex-col items-center justify-center rounded-full bg-[var(--meter-track)] px-3 py-2 text-[var(--ink-1)] transition-colors hover:bg-[var(--bg-paper)]"
+          className="flex min-w-[56px] flex-col items-center justify-center rounded-full bg-[var(--meter-track)] px-2 py-2 text-[var(--ink-1)] transition-colors hover:bg-[var(--bg-paper)]"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
           <span className="text-[10px] text-[var(--ink-3)]">{speed}x</span>
@@ -129,7 +129,7 @@ export function TripReplayHud({
           type="button"
           onClick={onOpenDateSheet}
           aria-label="Change replay date range"
-          className="flex min-w-[72px] flex-col items-center justify-center rounded-full bg-[var(--meter-track)] px-3 py-2 text-[var(--ink-1)] transition-colors hover:bg-[var(--bg-paper)]"
+          className="flex min-w-[56px] flex-col items-center justify-center rounded-full bg-[var(--meter-track)] px-2 py-2 text-[var(--ink-1)] transition-colors hover:bg-[var(--bg-paper)]"
         >
           <span className="text-[11px] font-semibold leading-tight">Date Range</span>
           <span className="max-w-[80px] truncate text-[10px] text-[var(--ink-3)]">{windowLabel}</span>

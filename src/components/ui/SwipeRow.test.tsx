@@ -61,3 +61,14 @@ describe("SwipeRow", () => {
     expect(onOpenChange).toHaveBeenCalledWith(null);
   });
 });
+
+describe("SwipeRow narrow widths", () => {
+  it("caps the action strip at half the row so it fits a narrow viewport", () => {
+    const { container } = render(
+      <SwipeRow id="row-1" openId={null} onOpenChange={vi.fn()}>
+        <button type="button">Row content</button>
+      </SwipeRow>,
+    );
+    expect(container.querySelector(".w-\\[min\\(132px\\,50\\%\\)\\]")).not.toBeNull();
+  });
+});

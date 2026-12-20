@@ -92,7 +92,7 @@ export function SwipeRow({
     >
       <div
         aria-hidden={!open}
-        className="absolute inset-y-0 right-0 flex w-[132px]"
+        className="absolute inset-y-0 right-0 flex w-[min(132px,50%)]"
         style={{ pointerEvents: open ? "auto" : "none" }}
       >
         {showEdit ? (
@@ -159,7 +159,7 @@ export function SwipeRow({
           aria-hidden="true"
           tabIndex={-1}
           onClick={close}
-          className="absolute inset-y-0 left-0 right-[132px] z-0 cursor-default"
+          className="absolute inset-y-0 left-0 right-[min(132px,50%)] z-0 cursor-default"
         />
       ) : null}
     </div>
