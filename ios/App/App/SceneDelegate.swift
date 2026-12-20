@@ -37,10 +37,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = BridgeViewController()
+        window?.rootViewController = Self.makeRootViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    /// The bridge view controller inside a navigation controller whose bar and toolbar stay hidden until the
+    /// web sends a NativeDock model (see NativeDockPlugin). With both hidden the layout is unchanged.
+    private static func makeRootViewController() -> UINavigationController {
+        let nav = UINavigationController(rootViewController: BridgeViewController())
+        nav.setNavigationBarHidden(true, animated: false)
+        nav.setToolbarHidden(true, animated: false)
+        return nav
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

@@ -4,13 +4,18 @@ import WebKit
 @objc(BridgeViewController)
 class BridgeViewController: CAPBridgeViewController {
     private let displayLayoutPlugin = DisplayLayoutPlugin()
+    private let nativeDockPlugin = NativeDockPlugin()
 
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ProvisioningProfilePlugin())
         bridge?.registerPluginInstance(AdaptiveLocationPlugin())
         bridge?.registerPluginInstance(PhotoLibraryPlugin())
         bridge?.registerPluginInstance(displayLayoutPlugin)
+        bridge?.registerPluginInstance(nativeDockPlugin)
         #if DEBUG
+        DispatchQueue.main.async { [nativeDockPlugin] in
+            MainActor.assumeIsolated { nativeDockPlugin.applyDebugLaunchModel() }
+        }
         applyDebugLogLaunchSwitch()
         #endif
     }
