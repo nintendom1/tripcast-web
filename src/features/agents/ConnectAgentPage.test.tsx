@@ -118,11 +118,39 @@ describe("ConnectAgentPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers both sharing choices unticked, apart from the list of what is always read", async () => {
+    await renderCard();
+
+    expect(screen.getByText("Reads trips, missions, stories and current location")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Also share my biometrics" })).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Also share my current state (mood, energy and similar)" }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Also share my biometrics" })).toHaveAccessibleDescription(
+      "Heart rate, sleep, steps, active minutes and your biometrics note. You can change this later in Options → AI agents.",
+    );
+  });
+
+  it.each([
+    ["Also share my biometrics", { allowBiometrics: true }],
+    ["Also share my current state (mood, energy and similar)", { allowState: true }],
+  ])("sends only the ticked choice: %s", async (name, sent) => {
+    await renderCard();
+    await userEvent.click(screen.getByRole("checkbox", { name }));
+    await click("Approve");
+
+    expect(approve).toHaveBeenCalledExactlyOnceWith({ token: "test-token", requestId: "req-1", period: "90_days", ...sent });
+  });
+
   it("approves with the default period and no label, then returns to the agent", async () => {
     await renderCard();
     await click("Approve");
 
-    expect(approve).toHaveBeenCalledExactlyOnceWith({ token: "test-token", requestId: "req-1", period: "90_days" });
+    expect(approve).toHaveBeenCalledExactlyOnceWith({
+      token: "test-token",
+      requestId: "req-1",
+      period: "90_days",
+    });
     expect(screen.getByText("Approved. Returning to agent.example…")).toBeInTheDocument();
     expect(assign).toHaveBeenCalledExactlyOnceWith("https://agent.example/done");
   });
@@ -139,6 +167,27 @@ describe("ConnectAgentPage", () => {
       period: "until_revoked",
       label: "laptop",
     });
+  });
+
+  it("starts the next request unticked", async () => {
+    const view = (id: string) => (
+      <ConnectAgentPage
+        target={{ requestId: id }}
+        session={{ token: "test-token", role: "traveler" }}
+        onSignInClick={onSignInClick}
+        onSignOut={onSignOut}
+        onClose={onClose}
+      />
+    );
+    const { rerender } = render(view("req-1"));
+    const box = await screen.findByRole("checkbox", { name: "Also share my biometrics" });
+    await userEvent.click(box);
+    expect(box).toBeChecked();
+    rerender(view("req-2"));
+    await waitFor(() => expect(read).toHaveBeenCalledWith({ token: "test-token", requestId: "req-2" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Also share my biometrics" })).not.toBeChecked());
+    await click("Approve");
+    expect(approve).toHaveBeenCalledExactlyOnceWith({ token: "test-token", requestId: "req-2", period: "90_days" });
   });
 
   it("denies and returns to the agent", async () => {
@@ -169,6 +218,7 @@ describe("ConnectAgentPage", () => {
       "5 agents are connected. Revoke one first, in Options → AI agents.",
     );
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deny" })).toBeEnabled();
   });
 
