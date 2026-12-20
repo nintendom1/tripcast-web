@@ -112,13 +112,13 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
             "fixed z-50 flex flex-col bg-background shadow-xl",
             mapAdjacent && "z-[10] pb-[100px]",
             side === "bottom" &&
-              "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t transition-transform duration-[340ms] ease-[cubic-bezier(0.22,0.9,0.3,1.05)] data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+              "sheet-bottom inset-x-0 bottom-0 rounded-t-xl border-t transition-transform duration-[340ms] ease-[cubic-bezier(0.22,0.9,0.3,1.05)] data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
             side === "top" &&
-              "inset-x-0 top-0 max-h-[85dvh] rounded-b-xl border-b transition-transform duration-200 ease-out data-[ending-style]:-translate-y-full data-[starting-style]:-translate-y-full",
+              "inset-x-0 top-0 max-h-[85dvh] pl-[var(--safe-left)] pr-[var(--safe-right)] rounded-b-xl border-b transition-transform duration-200 ease-out data-[ending-style]:-translate-y-full data-[starting-style]:-translate-y-full",
             side === "left" &&
-              "inset-y-0 left-0 h-full w-3/4 max-w-sm border-r transition-transform duration-200 ease-out data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
+              "inset-y-0 left-[var(--safe-left)] h-full w-3/4 max-w-sm border-r transition-transform duration-200 ease-out data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
             side === "right" &&
-              "inset-y-0 right-0 h-full w-3/4 max-w-sm border-l transition-transform duration-200 ease-out data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full",
+              "inset-y-0 right-[var(--safe-right)] h-full w-3/4 max-w-sm border-l transition-transform duration-200 ease-out data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full",
             className,
           )}
           {...props}

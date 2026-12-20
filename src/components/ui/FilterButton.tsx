@@ -72,7 +72,7 @@ export function FilterButton<T extends string>({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1 min-w-[160px] overflow-hidden rounded-xl border border-[var(--line-soft)] bg-[var(--bg-paper)] shadow-[var(--shadow-card)]">
+        <div className="absolute right-0 top-full z-50 mt-1 min-w-[min(160px,calc(100vw-var(--safe-left)-var(--safe-right)-24px))] max-w-[calc(100vw-var(--safe-left)-var(--safe-right)-24px)] overflow-hidden rounded-xl border border-[var(--line-soft)] bg-[var(--bg-paper)] shadow-[var(--shadow-card)]">
           {options.map((opt) => (
             <button
               key={opt.value}
