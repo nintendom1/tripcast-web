@@ -1,0 +1,31 @@
+name: Private Links
+
+# Gitleaks scans file changes only; this checks PR titles, descriptions and commit messages.
+# The script reads them from the event payload file, so none of that text reaches a shell or the log.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  private-links:
+    name: Private links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22.x"
+          package-manager-cache: false
+
+      - name: Check titles, descriptions and commit messages
+        run: node scripts/private-links.mjs ci
