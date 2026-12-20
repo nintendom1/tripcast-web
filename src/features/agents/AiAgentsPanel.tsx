@@ -33,6 +33,26 @@ const TOOL_ACTIONS: Record<string, string> = {
   set_current_activity: "set the current activity",
 };
 
+const PERMISSIONS = [
+  {
+    key: "biometrics",
+    field: "allowBiometrics",
+    title: "Share biometrics",
+    detail: "Heart rate, sleep, steps and more",
+    confirmTitle: (agent: string) => `Share biometrics with ${agent}?`,
+    confirmText: "It can read your heart rate, sleep, steps, active minutes and biometrics note, including what you already saved. This is sent to the company that runs the agent.",
+  },
+  {
+    key: "state",
+    field: "allowState",
+    title: "Share my state",
+    detail: "Mood, energy, stress and more",
+    confirmTitle: (agent: string) => `Share your state with ${agent}?`,
+    confirmText: "It can read your mood, energy, stomach, stress, schedule pressure, status note and emoji, including what you already saved. This is sent to the company that runs the agent.",
+  },
+] as const;
+type Permission = (typeof PERMISSIONS)[number];
+
 const cardClass = "rounded-xl border border-[var(--line-soft)] bg-[var(--bg-card)] shadow-sm";
 const errorClass = "rounded-md border border-[var(--ink-danger)] bg-[var(--bg-danger)] px-3 py-2 text-sm text-[var(--ink-danger)]";
 const dangerButtonClass = "border-[var(--ink-danger)] bg-[var(--bg-danger)] text-[var(--ink-danger)] hover:bg-[var(--bg-danger)] hover:text-[var(--ink-danger)] hover:opacity-90";
@@ -154,10 +174,12 @@ function PoolLine({ pool, now, limits }: { pool: Pool; now: number; limits: Pool
   );
 }
 
-function AgentRow({ agent, now, disabled, onRevoke, onRemove }: {
+function AgentRow({ agent, now, disabled, sharingStopped, onShareChange, onRevoke, onRemove }: {
   agent: Agent;
   now: number;
   disabled: boolean;
+  sharingStopped: boolean;
+  onShareChange: (permission: Permission, allow: boolean) => void;
   onRevoke: () => void;
   onRemove: () => void;
 }) {
@@ -184,6 +206,27 @@ function AgentRow({ agent, now, disabled, onRevoke, onRemove }: {
         {ended ? <span className="shrink-0 text-xs text-[var(--ink-danger)]">access ended</span> : null}
       </div>
       <p className="break-words text-xs text-[var(--ink-3)]">{details.join(" · ")}</p>
+      {ended ? null : PERMISSIONS.map((permission) => {
+        const allowed = agent[permission.field];
+        // A backend that predates the permission reports nothing to switch.
+        return allowed === undefined ? null : (
+          <SwitchRow
+            key={permission.key}
+            className="min-h-11 py-1"
+            title={permission.title}
+            ariaLabel={`${permission.title} with ${title}`}
+            detail={permission.detail}
+            checked={allowed}
+            disabled={disabled}
+            onChange={(allow) => onShareChange(permission, allow)}
+          />
+        );
+      })}
+      {sharingStopped && !ended ? (
+        <p role="status" className="text-xs text-[var(--ink-2)]">
+          Sharing stopped. This does not remove anything the agent already read.
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-[var(--ink-3)]">
           {ended ? null : `${count(dayCalls)} today · ${count(monthCalls)} this month`}
@@ -204,15 +247,17 @@ function AgentRow({ agent, now, disabled, onRevoke, onRemove }: {
   );
 }
 
-function SwitchRow({ title, detail, checked, disabled = false, onChange }: {
+function SwitchRow({ title, ariaLabel = title, className = "min-h-16 p-4", detail, checked, disabled = false, onChange }: {
   title: string;
+  ariaLabel?: string;
+  className?: string;
   detail: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className={`flex min-h-16 items-center gap-4 p-4 ${disabled ? "opacity-50" : "cursor-pointer"}`}>
+    <label className={`flex items-center gap-4 ${className} ${disabled ? "opacity-50" : "cursor-pointer"}`}>
       <span className="min-w-0 flex-1">
         <span className="block text-base font-medium text-[var(--ink-1)]">{title}</span>
         <span className="block text-sm text-[var(--ink-3)]">{detail}</span>
@@ -220,7 +265,7 @@ function SwitchRow({ title, detail, checked, disabled = false, onChange }: {
       <input
         type="checkbox"
         role="switch"
-        aria-label={title}
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
@@ -307,10 +352,15 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
   const revokeAgent = useMutation(tripcastApi.agentConnections.travelerRevokeAgent);
   const removeAgent = useMutation(tripcastApi.agentConnections.travelerRemoveAgent);
   const revokeAll = useMutation(tripcastApi.agentConnections.travelerRevokeAllAgents);
+  const setPermissions = useMutation(tripcastApi.agentConnections.travelerSetAgentPermissions);
   const followEdits = useFollowEdits();
   const switchTrips = useSwitchTrips();
   const now = useNow();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  // The target outlives `shareOpen` so the dialog keeps its text while it closes.
+  const [shareTarget, setShareTarget] = useState<{ permission: Permission; credentialId: string; title: string } | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [stoppedId, setStoppedId] = useState<{ credentialId: string; field: Permission["field"] } | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -324,6 +374,14 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
     } finally {
       setIsPending(false);
     }
+  }
+
+  function changeSharing(permission: Permission, credentialId: string, allow: boolean) {
+    setStoppedId(null);
+    void run(async () => {
+      await setPermissions({ token, credentialId, [permission.key]: allow });
+      if (!allow) setStoppedId({ credentialId, field: permission.field });
+    });
   }
 
   if (list === undefined) return <PendingNotice label="Loading agents..." />;
@@ -347,6 +405,13 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
                 agent={agent}
                 now={now}
                 disabled={isPending}
+                sharingStopped={stoppedId?.credentialId === agent.credentialId && agent[stoppedId.field] === false}
+                onShareChange={(permission, allow) => {
+                  // Only turning sharing on asks first.
+                  if (!allow) return changeSharing(permission, agent.credentialId, false);
+                  setShareTarget({ permission, credentialId: agent.credentialId, title: agent.label ?? agent.name });
+                  setShareOpen(true);
+                }}
                 onRevoke={() => setConfirm({ type: "one", credentialId: agent.credentialId, title: agent.label ?? agent.name })}
                 onRemove={() => void run(() => removeAgent({ token, credentialId: agent.credentialId }))}
               />
@@ -384,6 +449,16 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
           Revoke all agents
         </Button>
       ) : null}
+      <ConfirmModal
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        title={shareTarget ? shareTarget.permission.confirmTitle(shareTarget.title) : ""}
+        description={shareTarget?.permission.confirmText}
+        confirmLabel="Share"
+        onConfirm={() => {
+          if (shareTarget) changeSharing(shareTarget.permission, shareTarget.credentialId, true);
+        }}
+      />
       <ConfirmModal
         open={confirm !== null}
         onOpenChange={(open) => {

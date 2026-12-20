@@ -33,6 +33,8 @@ const agent = (over: Partial<AgentList["agents"][number]>): AgentList["agents"][
   host: "claude.ai",
   connectedAt: NOW - DAY_MS,
   endsAt: null,
+  allowBiometrics: false,
+  allowState: false,
   lastUsedAt: null,
   usage: null,
   ...over,
@@ -102,6 +104,18 @@ beforeEach(() => {
       case "agentConnections:travelerRevokeAgent":
       case "agentConnections:travelerRemoveAgent": return drop((id) => id !== args.credentialId);
       case "agentConnections:travelerRevokeAllAgents": return drop(() => false);
+      case "agentConnections:travelerSetAgentPermissions": {
+        server.list = {
+          ...server.list,
+          agents: server.list.agents.map((a) => a.credentialId !== args.credentialId ? a : {
+            ...a,
+            allowBiometrics: (args.biometrics as boolean | undefined) ?? a.allowBiometrics,
+            allowState: (args.state as boolean | undefined) ?? a.allowState,
+          }),
+        };
+        queueMicrotask(() => act(() => client.update()));
+        return null;
+      }
       default: return undefined;
     }
   });
@@ -317,6 +331,115 @@ describe("AiAgentsPanel", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke all" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Action failed. Please try again.");
     client.mutation = original;
+  });
+});
+
+describe.each([
+  {
+    name: "Share biometrics",
+    other: "Share my state",
+    arg: "biometrics",
+    field: "allowBiometrics",
+    detail: "Heart rate, sleep, steps and more",
+    title: "Share biometrics with laptop?",
+    text: "It can read your heart rate, sleep, steps, active minutes and biometrics note, including what you already saved. This is sent to the company that runs the agent.",
+  },
+  {
+    name: "Share my state",
+    other: "Share biometrics",
+    arg: "state",
+    field: "allowState",
+    detail: "Mood, energy, stress and more",
+    title: "Share your state with laptop?",
+    text: "It can read your mood, energy, stomach, stress, schedule pressure, status note and emoji, including what you already saved. This is sent to the company that runs the agent.",
+  },
+] as const)("$name switch", ({ name, other, arg, field, detail, title, text }) => {
+  const stopped = "Sharing stopped. This does not remove anything the agent already read.";
+  const toggle = () => screen.getByRole("switch", { name: `${name} with laptop` });
+  const sent = () => client.log.filter((r) => r.kind === "mutation").map((r) => [r.name, r.args]);
+  const call = (allow: boolean) => [
+    "agentConnections:travelerSetAgentPermissions",
+    { token: "test-token", credentialId: "agent-1", [arg]: allow },
+  ];
+  const allowFirst = () => {
+    server.list = {
+      ...server.list,
+      agents: server.list.agents.map((a) => a.credentialId === "agent-1" ? { ...a, [field]: true } : a),
+    };
+  };
+
+  it("is off for each live agent and absent for an ended one", () => {
+    renderPanel();
+    const switches = screen.getAllByRole("switch", { name: new RegExp(`^${name} with `) });
+    expect(switches.map((s) => s.getAttribute("aria-label"))).toEqual([`${name} with laptop`, `${name} with ChatGPT`]);
+    for (const s of switches) expect(s).not.toBeChecked();
+    expect(screen.getAllByText(detail)).toHaveLength(2);
+  });
+
+  it("is absent when the list does not report the permission", () => {
+    server.list = { ...server.list, agents: [agent({ [field]: undefined })] };
+    renderPanel();
+    expect(screen.queryByRole("switch", { name: `${name} with Claude` })).not.toBeInTheDocument();
+  });
+
+  it("asks before turning on, and Cancel changes nothing", async () => {
+    const user = setup();
+    renderPanel();
+    await user.click(toggle());
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(title)).toBeInTheDocument();
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent()).toEqual([]);
+    expect(toggle()).not.toBeChecked();
+  });
+
+  it("turns on after Share, for that agent and permission only", async () => {
+    const user = setup();
+    renderPanel();
+    await user.click(toggle());
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Share" }));
+    await waitFor(() => expect(toggle()).toBeChecked());
+    expect(sent()).toEqual([call(true)]);
+    expect(screen.getByRole("switch", { name: `${other} with laptop` })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: `${name} with ChatGPT` })).not.toBeChecked();
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument();
+  });
+
+  it("turns off at once and says what that does not undo", async () => {
+    allowFirst();
+    const user = setup();
+    renderPanel();
+    await user.click(toggle());
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sent()).toEqual([call(false)]);
+    expect(screen.getByRole("status")).toHaveTextContent(stopped);
+  });
+
+  it("drops the line when the same permission is switched back on elsewhere", async () => {
+    allowFirst();
+    const user = setup();
+    renderPanel();
+    await user.click(toggle());
+    expect(await screen.findByText(stopped)).toBeInTheDocument();
+    allowFirst();
+    act(() => client.update());
+    await waitFor(() => expect(toggle()).toBeChecked());
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])("keeps the old value when saving fails (was %s)", async (was) => {
+    if (was) allowFirst();
+    client.mutation = () => Promise.reject(new Error("Server Error"));
+    const user = setup();
+    renderPanel();
+    await user.click(toggle());
+    if (!was) await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Share" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Action failed. Please try again.");
+    expect(toggle()).toHaveProperty("checked", was);
+    expect(screen.queryByText(stopped)).not.toBeInTheDocument();
   });
 });
 

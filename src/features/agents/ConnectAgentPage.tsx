@@ -32,6 +32,18 @@ const PERIODS: { value: AgentPeriod; label: string }[] = [
   { value: "90_days", label: "90 days" },
   { value: "until_revoked", label: "until I revoke" },
 ];
+const SHARE_OPTIONS = [
+  {
+    key: "allowBiometrics",
+    title: "Also share my biometrics",
+    help: "Heart rate, sleep, steps, active minutes and your biometrics note. You can change this later in Options → AI agents.",
+  },
+  {
+    key: "allowState",
+    title: "Also share my current state (mood, energy and similar)",
+    help: "Mood, energy, stomach, stress, schedule pressure, and your status note and emoji. You can change this later in Options → AI agents.",
+  },
+] as const;
 const warningClass =
   "rounded-md border border-[var(--ink-danger)] bg-[var(--bg-danger)] px-3 py-2 text-sm text-[var(--ink-danger)]";
 
@@ -105,9 +117,15 @@ export default function ConnectAgentPage({
   const [returning, setReturning] = useState<Returning | null>(null);
   const [period, setPeriod] = useState<AgentPeriod>("90_days");
   const [label, setLabel] = useState("");
+  const [share, setShare] = useState({ allowBiometrics: false, allowState: false });
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const readKeyRef = useRef<string | null>(null);
+
+  // Every approval starts with nothing ticked.
+  useEffect(() => {
+    setShare({ allowBiometrics: false, allowState: false });
+  }, [readKey]);
 
   useEffect(() => {
     if (!readKey || !token || readKeyRef.current === readKey) return;
@@ -158,7 +176,7 @@ export default function ConnectAgentPage({
     try {
       const trimmed = label.trim();
       const result = approved
-        ? await approveAgent({ token, requestId, period, ...(trimmed ? { label: trimmed } : {}) })
+        ? await approveAgent({ token, requestId, period, ...(share.allowBiometrics ? { allowBiometrics: true } : {}), ...(share.allowState ? { allowState: true } : {}), ...(trimmed ? { label: trimmed } : {}) })
         : await denyAgent({ token, requestId });
       if (result.status === "redirect") {
         setReturning({ approved, redirectUrl: result.redirectUrl });
@@ -236,9 +254,26 @@ export default function ConnectAgentPage({
           <p role="alert" className={warningClass}>! The app and the return address are on different sites.</p>
         ) : null}
         <ul className="list-disc pl-5 text-[var(--ink-2)]">
-          <li>Reads trips, missions, stories and current state, including current location</li>
+          <li>Reads trips, missions, stories and current location</li>
           <li>Creates missions, adds stories, sets the current activity</li>
         </ul>
+        {agentLimitReached ? null : SHARE_OPTIONS.map((option) => (
+          <label key={option.key} className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              aria-label={option.title}
+              aria-describedby={`connect-agent-${option.key}`}
+              checked={share[option.key]}
+              disabled={isPending}
+              onChange={(event) => setShare({ ...share, [option.key]: event.target.checked })}
+            />
+            <span className="min-w-0">
+              <span className="block font-semibold">{option.title}</span>
+              <span id={`connect-agent-${option.key}`} className="block text-[var(--ink-3)]">{option.help}</span>
+            </span>
+          </label>
+        ))}
         <p className="text-[var(--ink-2)]">What it reads is sent to the company that runs the agent.</p>
         <p className="font-semibold">Only approve if you just started connecting from this app.</p>
         {existingConnections.length > 0 ? (

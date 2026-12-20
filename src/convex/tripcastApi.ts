@@ -1823,6 +1823,9 @@ export type AgentList = {
     host: string;
     connectedAt: number;
     endsAt: number | null;
+    // Optional: absent from backends that predate them.
+    allowBiometrics?: boolean;
+    allowState?: boolean;
     lastUsedAt: number | null;
     usage: { month: string; monthToolCalls: number; day: string; dayToolCalls: number } | null;
   }[];
@@ -3335,7 +3338,7 @@ export const tripcastApi = {
     travelerApproveAgent: (anyApi as any).agentConnections.travelerApproveAgent as FunctionReference<
       "mutation",
       "public",
-      { token: string; requestId: string; label?: string; period: AgentPeriod },
+      { token: string; requestId: string; label?: string; period: AgentPeriod; allowBiometrics?: boolean; allowState?: boolean },
       AgentApproveResult
     >,
     travelerDenyAgent: (anyApi as any).agentConnections.travelerDenyAgent as FunctionReference<
@@ -3349,6 +3352,12 @@ export const tripcastApi = {
       "public",
       { token: string },
       AgentList
+    >,
+    travelerSetAgentPermissions: (anyApi as any).agentConnections.travelerSetAgentPermissions as FunctionReference<
+      "mutation",
+      "public",
+      { token: string; credentialId: string; biometrics?: boolean; state?: boolean },
+      null
     >,
     travelerRevokeAgent: (anyApi as any).agentConnections.travelerRevokeAgent as FunctionReference<
       "mutation",
