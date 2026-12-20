@@ -10,8 +10,12 @@ it before the countdown reaches zero.
 > toolchain.
 >
 >
-> **UIScene lifecycle.** The app uses the UIScene lifecycle (required by the iOS 27 SDK) with one
-> window (`UIApplicationSupportsMultipleScenes = false`). `SceneDelegate.swift` creates the window
+> **Toolchain.** Xcode 27.3 with the iOS 27.3 SDK and simulator runtime. Device Hub is the only
+> simulator app; drive simulators with `xcrun simctl`. The primary phone is an iPhone Duo
+> (foldable, iOS 27.1+): see "iPhone Duo" below.
+>
+> **UIScene lifecycle.** iOS 27 SDK apps must adopt UIScene. The app declares one scene
+> (`UIApplicationSceneManifest` in `Info.plist`, `UIApplicationSupportsMultipleScenes = false`). `SceneDelegate.swift` creates the window
 > and `BridgeViewController` in code, forwards URL opens and user activities to Capacitor's
 > `SceneDelegateProxy`, and owns the foreground/background hooks
 > (`sceneDidBecomeActive`/`sceneDidEnterBackground`) that tell `AdaptiveLocationService` the app
@@ -22,7 +26,7 @@ it before the countdown reaches zero.
 
 ## Prerequisites (Mac)
 
-- macOS with Xcode + Command Line Tools.
+- macOS with Xcode 27.3 + Command Line Tools.
 - CocoaPods: `sudo gem install cocoapods` (or `brew install cocoapods`).
 - A free Apple ID added in Xcode → Settings → Accounts (creates a "Personal Team").
 - iPhone connected via cable, Developer Mode enabled (Settings → Privacy & Security).
@@ -295,7 +299,7 @@ boundary and debug logging see nothing, and Settings → TripCast shows **no Loc
 adds it after the first successful request). If the LIVE toggle crashes to home, this is why.
 
 **Capture the real cause:** connect the iPhone, run the app *from Xcode* (or Window → Devices and
-Simulators → device → Open Console), tap LIVE, and read the log — it names the missing key
+Simulators → device → Open Console; on the Mac, the console of a simulator is `xcrun simctl spawn <udid> log stream`), tap LIVE, and read the log — it names the missing key
 explicitly ("…must contain an NSLocationWhenInUseUsageDescription key").
 
 ### iOS native configuration
@@ -416,6 +420,72 @@ Interpret the trace by the last stage that continues:
 
 Raw JSON remains available as a diagnostic attachment for deeper analysis. The LLM summary is the
 recommended text artifact and is capped at 64 KiB.
+
+## iPhone Duo
+
+The Duo has an outer display and a folding inner display. Layout is native-reported, never guessed
+from the user agent. Sizes are points (CSS px).
+
+| State | Size | Notes |
+|---|---|---|
+| Outer portrait | 466×678 | status strip 84 on one side, 34 bottom |
+| Outer landscape | 678×466 | same insets, rotated |
+| Inner landscape | 951×669 | 82 top inset |
+| Inner portrait | 669×951 | 82 top inset |
+| Split View pane | about 475×669 | `split` true |
+
+Poses: closed, flat, book, laptop (book/laptop carry a fold rectangle).
+
+**How the layout reaches the web app.** `ios/App/App/DisplayLayoutPlugin.swift` publishes
+`split`, `pose`, `hingeStatus`, `hingeAngle` (degrees), `foldRect`, `verticalBarEdge` and
+`safeInsets`; `src/features/display/displayLayout.ts` turns them into CSS variables
+`--native-safe-{top,right,bottom,left}` and `--fold-{left,top,width,height}`, and `data-pose`,
+`data-split` (and `data-vbar-edge`) on `<html>`. Lay out from those, never from `hingeAngle`, which
+drifts. The plugin logs to os_log subsystem `com.tripcast.app.layout`.
+
+**Calm mode** (`src/features/calm/`). In Split View only, after 60 s without input (and not in
+Replay, typing, a sheet or other busy flow), TripCast sets `data-calm` on `<html>` and shows a
+"Calm · tap to wake" chip. It pauses skippable Convex queries (for example the journal unread count),
+map animation and the display-only browser location watcher. It never touches native LIVE or uploads.
+One flag, `CALM_MODE_ENABLED` in `calmMode.ts`, turns it off.
+
+**Decision: no LIVE nudge in Split View.** With LIVE off TripCast records no route (blue dot only,
+while on screen). Only LIVE records the Live Trail and keeps uploading while the phone is locked,
+folded, or TripCast is in the background.
+
+### Testing on the iPhone Duo simulator
+
+```bash
+xcrun simctl list devicetypes | grep -i duo                       # device type "iPhone Duo"
+xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
+xcrun simctl boot <udid>                                          # or: npm run ios:run -- --sim "iPhone Duo"
+xcrun simctl spawn <udid> log show --last 10s --style compact --info --debug \
+  --predicate 'subsystem == "com.tripcast.app.layout"'            # plugin log
+```
+
+- Rotate from Device Hub: Controls → Rotate Left / Rotate Right (works in the background).
+- Screenshots: `xcrun simctl io <udid> screenshot --display=1 out.png` is the outer screen and
+  `--display=3` the inner screen. Display 0 is invalid; display 2 is TVOut and hangs. A screenshot of the
+  inactive display is black.
+- Fold poses come from the public `XCUIDevice.shared.hinge?.angle` (radians). About 2.0 or less stays
+  closed on the outer display; 2.5 gives book on the inner display; 3.14 gives flat/open. The plugin
+  reports degrees and the angle may drift. `scripts/ios-duo-harness/` automates this (simulator only).
+- Split View could NOT be driven by XCUITest (3 attempts failed). Drag the app by the home indicator to
+  one side on the inner display (Apple Tech Talk 111461), or use the real device.
+- The simulator only approximates fold and Split View behaviour; confirm on the device.
+
+### Duo test matrix (owner's manual pass)
+
+Rows: closed portrait, closed landscape, open portrait, open landscape, book, laptop, Split View left,
+Split View right, picture-in-picture above. For each, repeat with a sheet open, the keyboard open,
+Replay running, and LIVE on. Look for:
+
+- [ ] The Dock is fully uncovered and tappable.
+- [ ] Nothing sits under the status strip, the 82 pt inner top inset, or the fold.
+- [ ] The map, sheet and keyboard resize without a jump when the pose or orientation changes.
+- [ ] Split View: calm chip appears after 60 s idle and wakes on tap; Replay and typing never calm.
+- [ ] LIVE on, 15+ minutes with the screen locked or folded: the Live Trail keeps uploading
+      (`liveTrailSamples` rows accrue in Convex).
 
 ## Regenerating the app icon and splash
 

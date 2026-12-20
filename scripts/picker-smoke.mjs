@@ -94,10 +94,10 @@ async function safeClick(locator) {
 async function main() {
   const browser = await chromium.launch({ headless: false, slowMo: 80 });
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 466, height: 678 },
     deviceScaleFactor: 2,
     userAgent:
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
     hasTouch: true,
     isMobile: true,
   });
