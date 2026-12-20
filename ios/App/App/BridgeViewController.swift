@@ -3,13 +3,27 @@ import WebKit
 
 @objc(BridgeViewController)
 class BridgeViewController: CAPBridgeViewController {
+    private let displayLayoutPlugin = DisplayLayoutPlugin()
+
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ProvisioningProfilePlugin())
         bridge?.registerPluginInstance(AdaptiveLocationPlugin())
         bridge?.registerPluginInstance(PhotoLibraryPlugin())
+        bridge?.registerPluginInstance(displayLayoutPlugin)
         #if DEBUG
         applyDebugLogLaunchSwitch()
         #endif
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        displayLayoutPlugin.requestRefresh()
+    }
+
+    // Window size (Split View) and fold regions change during layout; the plugin coalesces and de-duplicates.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        displayLayoutPlugin.requestRefresh()
     }
 
     #if DEBUG
