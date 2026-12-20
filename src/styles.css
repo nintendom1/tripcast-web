@@ -431,10 +431,12 @@ textarea {
 /* Safe-area insets as variables so new code (and stories/tests) can override
    them to simulate uneven insets such as the iPhone Duo side strip. */
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  /* The WebView reports 0 for env() on the Duo's side strip although UIKit knows the inset, so the app
+     can supply the native values as --native-safe-*; the larger of the two wins. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
 }
 
 /* Bottom sheet: 85dvh, but on short screens (landscape phones) leave the
@@ -667,7 +669,6 @@ textarea {
   --radius-chip: 999px;
   --radius-button: 14px;
   --radius-sheet: 24px;
-  --safe-top: 14px;
   --topbar-h: 56px;
   --dock-h: 76px;
   --shadow-card: 0 1px 0 rgba(27,42,51,0.06), 0 8px 24px -8px rgba(27,42,51,0.18);
