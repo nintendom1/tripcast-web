@@ -1,0 +1,24 @@
+/* Calm mode (Split View, idle): freeze decorative motion so the WebView stops compositing every frame. */
+html[data-calm="true"] *,
+html[data-calm="true"] *::before,
+html[data-calm="true"] *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+.calm-chip {
+  position: fixed;
+  z-index: 60;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  left: max(env(safe-area-inset-left, 0px), 12px);
+  right: auto;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--line-soft, rgba(0, 0, 0, 0.15));
+  background: var(--bg-paper, #fff);
+  color: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}

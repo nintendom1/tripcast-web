@@ -114,6 +114,8 @@ import {
   subscribeNativePublishingTags,
 } from "../../native/nativePublishingSignal";
 import { useTripContext } from "../../providers/TripContextProvider";
+import { isCalmNow, shouldPauseBrowserWatcher } from "../calm/calmMode";
+import { useHeldWhileCalm, useIsCalm } from "../calm/useCalmMode";
 import { useTripConvex, useTripMutation, useTripPaginatedQuery, useTripQuery } from "../../convex/useTrip";
 import { tripErrorInfo } from "../trips/tripSwitchState";
 import { useTripClientKey } from "../trips/privateTripView";
@@ -2100,10 +2102,11 @@ export default function TripMap({
     markAllRead,
     lastReadAt: journalLastReadAt,
   } = useJournalUnread(journalEvents);
-  const journalUnreadCount = useTripQuery(tripcastApi.journalEvents.getJournalUnreadCount, {
+  const calm = useIsCalm();
+  const journalUnreadCount = useHeldWhileCalm(useTripQuery(tripcastApi.journalEvents.getJournalUnreadCount, calm ? "skip" : {
     token,
     after: journalLastReadAt,
-  });
+  }), calm);
   const unreadCount = journalUnreadCount ?? loadedJournalUnreadCount;
 
   const messages = useTripQuery(tripcastApi.messages.listMessages, { token }) ?? [];
@@ -2111,10 +2114,10 @@ export default function TripMap({
     useMessagingUnread(messages, currentUserId, role, currentSessionId);
   const visibleMessagingUnread = isMessagingOpen ? 0 : messagingUnread;
 
-  const missionBadgeState = useTripQuery(
+  const missionBadgeState = useHeldWhileCalm(useTripQuery(
     tripcastApi.missions.travelerGetMissionBadgeState,
-    role === "traveler" ? { token } : "skip",
-  );
+    role === "traveler" && !calm ? { token } : "skip",
+  ), calm);
   const missionBadgeCount =
     role === "traveler"
       ? missionBadgeState?.proposedCount ?? 0
@@ -3975,7 +3978,7 @@ export default function TripMap({
       map.easeTo({
         center: [coordinate.lon, coordinate.lat],
         zoom: Math.max(map.getZoom(), 14),
-        duration: 700,
+        duration: isCalmNow() ? 0 : 700,
         padding: { top: 0, right: 0, bottom: 0, left: 0 },
       });
     },
@@ -4162,7 +4165,8 @@ export default function TripMap({
   const gpsSuppressed = gpsSuppressedUntil !== null;
   gpsSuppressedRef.current = gpsSuppressed;
   const browserWatcherEnabled =
-    !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable());
+    !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable())
+    && !shouldPauseBrowserWatcher(calm, isLocationSharing);
 
   // Track location for Travelers. On a native (Capacitor) build, use the
   // background-capable watcher when "Live" is ON; otherwise fall back to
