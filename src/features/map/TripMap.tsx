@@ -57,6 +57,8 @@ import {
 } from "./liveTrailCache";
 import { useLiveTrailBackfill } from "./useLiveTrailBackfill";
 import { useFreshUntil } from "./useFreshUntil";
+import { useNativeDock } from "../hud/useNativeDock";
+import { fanMenuAnchor } from "../hud/fanMenuAnchor";
 import {
   applyRouteBlock,
   buildFallbackTravelerPathSamples,
@@ -3255,6 +3257,36 @@ export default function TripMap({
     setFanOpen((prev) => !prev);
   }
 
+  const dockBadges = {
+    journal: unreadCount,
+    missions: missionBadgeCount,
+    votes: hasUnseenVote ? 1 : 0,
+    votesPulsing: hasUnseenVote,
+    messaging: visibleMessagingUnread,
+    messagingPulsing: visibleMessagingUnread > 0,
+  };
+  // The native Dock (vertical iOS bar) replaces the HTML Dock where `useNativeDock` says so; hidden over full-screen layers.
+  const nativeDock = useNativeDock({
+    active: activeDockTab,
+    fanOpen,
+    showAdd: role === "traveler",
+    showFunds: false,
+    showAchievements: true,
+    addLabel: role === "traveler" ? "Add" : `Propose ${TERMS.mission.toLowerCase()}`,
+    badges: dockBadges,
+    visible:
+      !isPlacementMode &&
+      coordinatePickMode === null &&
+      selectedStoryDetail === null &&
+      !replayActive &&
+      !finaleReplayActive &&
+      !isPhotoRouletteOpen &&
+      selectedCoordinate === null,
+    onSelect: handleDockSelect,
+    onAdd: handleDockAdd,
+  });
+  const fanAnchor = fanMenuAnchor(nativeDock.frame, window.innerWidth);
+
   function handleFanPick(action: FanAction) {
     if (coordinatePickModeRef.current) cancelCoordinatePick();
     music.sfx("tap");
@@ -6450,6 +6482,7 @@ export default function TripMap({
       </FeatureBoundary>
 
       {/* Bottom Dock */}
+      {!nativeDock.active ? (
       <div className="pointer-events-none dock-frame z-[20] tripcast-frame">
         <Dock
           active={activeDockTab}
@@ -6470,6 +6503,7 @@ export default function TripMap({
           }}
         />
       </div>
+      ) : null}
 
       <FanMenu
         open={fanOpen && role === "traveler"}
@@ -6479,6 +6513,8 @@ export default function TripMap({
           setFanOpen(false);
         }}
         onPick={handleFanPick}
+        className={fanAnchor?.className}
+        style={fanAnchor?.style}
       />
 
       {canWrite && photoRouletteAvailable ? (

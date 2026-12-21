@@ -451,6 +451,13 @@ textarea {
   --sheet-top-reserve: calc(var(--safe-top) + var(--topbar-height) + 8px);
 }
 
+/* Native Dock (vertical iOS bar in the side strip, already inside --safe-left/right): no Dock term at the bottom. */
+html[data-native-dock="true"] {
+  --dock-height: 0px;
+  --dock-h: 0px;
+  --dock-clearance: calc(var(--safe-bottom) + 0.5rem);
+}
+
 /* The Dock frame: bottom/side gutters are max(0.75rem, safe inset) so the Duo's side strip never covers it. */
 .dock-frame {
   position: absolute;
