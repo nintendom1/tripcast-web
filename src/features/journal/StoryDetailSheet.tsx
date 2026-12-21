@@ -11,6 +11,7 @@ import { StatBar } from "../../components/rpg/StatBar";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { useTripConvex, useTripMutation, useTripQuery } from "../../convex/useTrip";
 import { PrivateTripTargetLabel, useIsSharedCurrentTrip } from "../trips/privateTripView";
+import { useIsBusy } from "../agents/useIsBusy";
 import { useRecaptureOnOpen } from "./useRecaptureOnOpen";
 import { useReportTripUnavailable } from "./useReportTripUnavailable";
 import { InfoTooltip } from "../../components/ui/info-tooltip";
@@ -184,6 +185,8 @@ export default function StoryDetailSheet({
   const generateStoryImageUploadUrl = useMutation(tripcastApi.checkpoints.generateStoryImageUploadUrl);
 
   const [isEditing, setIsEditing] = useState(false);
+  // An edit in progress is never replaced by Follow AI Edits, whatever the Traveler allowed for a Story being read.
+  useIsBusy({ storyEditing: isEditing });
   const [awardBadgeOpen, setAwardBadgeOpen] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editBody, setEditBody] = useState("");

@@ -113,6 +113,7 @@ import { nativeLocationManager } from "../../native/nativeLocationManager";
 import { useNativePublishingState } from "../../native/nativePublishingState";
 import { ConvexUsageScreen } from "./ConvexUsageScreen";
 import AiAgentsPanel from "../agents/AiAgentsPanel";
+import { useLiveConnectionCount } from "../agents/useLiveConnectionCount";
 import { ErrorBoundary } from "react-error-boundary";
 import { usageResourceCopy, type UsageResource } from "../../lib/usageResources";
 import {
@@ -1200,8 +1201,8 @@ export function ConvexUsageStatusLine({
 /** Traveler only; the second line counts the connections that have not ended. */
 function AiAgentsOptionsRow({ token, onClick }: { token: string; onClick: () => void }) {
   const summary = useQuery(tripcastApi.agentConnections.travelerGetAgentSummary, { token });
-  const [openedAt] = useState(() => Date.now());
-  const connected = summary?.connections.filter((c) => c.endsAt === null || c.endsAt > openedAt).length;
+  // Counted at the clock and again at the next end time, so a connection that ends while Options is open drops out.
+  const connected = useLiveConnectionCount(summary?.connections);
   const detail = connected === undefined ? "Loading…" : connected === 0 ? "None connected" : `${connected} connected`;
   return <OptionsRow icon={Bot} title="AI agents" detail={detail} onClick={onClick} />;
 }

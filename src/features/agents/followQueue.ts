@@ -2,7 +2,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AgentWriteAction } from "../../convex/tripcastApi";
+import { getFollowOverStory } from "./followEditsSetting";
 import { isBusy, setFollowOwned } from "./useIsBusy";
+
+/** The tools that only ask the app to look somewhere: they change nothing, so they are tied to Follow AI Edits. */
+export const NAVIGATION_TOOLS: ReadonlySet<string> = new Set(["focus_story", "focus_map"]);
+/** The tools whose write leaves nothing to open: no "Tap to open" on its toast, no Open button in Activity. */
+export const NOTHING_TO_OPEN: ReadonlySet<string> = new Set(["delete_story"]);
+
+// Navigation is only worth following while it is fresh. The app hears of a write while it is open, so after a
+// reconnect, a phone waking from sleep or a slow network an old request would move the map or replace a Story out of
+// the blue. A live write arrives within a second or two, so 60 s never drops one from a healthy connection. `createdAt`
+// is server time compared with this device's clock: a clock more than a minute fast drops all navigation, and a slow
+// one lets older requests through by that much.
+export const NAVIGATION_MAX_AGE_MS = 60_000;
+
+/**
+ * Whether a new write is shown at all. Navigation is dropped, with no toast and no movement, while Follow AI Edits is
+ * off on this device or once it is stale; every other tool is always shown.
+ */
+export function isWantedWrite(write: { tool: string; createdAt: number }, now: number, followEdits: boolean): boolean {
+  if (!NAVIGATION_TOOLS.has(write.tool)) return true;
+  return followEdits && now - write.createdAt <= NAVIGATION_MAX_AGE_MS;
+}
+
+/**
+ * Whether this write may replace a Story the Traveler is reading: an explicit request to look somewhere always may,
+ * anything else only when the Traveler allowed it. Forms, dialogs, Replay and an open editor still stop it.
+ */
+export const mayReplaceStory = (write: { tool: string }) => NAVIGATION_TOOLS.has(write.tool) || getFollowOverStory();
+
+/** The busy check for this write; the map asks it again before opening what the queue sent. */
+export const isBusyFor = (write: { tool: string }) => isBusy({ ignoreStory: mayReplaceStory(write) });
 
 export const FOLLOW_STEP_MS = 5000;
 // A tap or drag starts with pointerdown or touchstart; wheel is a scroll without either.
@@ -27,7 +58,7 @@ export function createFollowQueue(open: FollowOpen) {
   let generation = 0;
   // Pointers already down (mid-pan, long-press) send no new event, so they are tracked.
   const pointers = new Set<number>();
-  const busy = () => pointers.size > 0 || isBusy();
+  const busy = (write: AgentWriteAction) => pointers.size > 0 || isBusyFor(write);
 
   function stop() {
     generation += 1;
@@ -62,7 +93,7 @@ export function createFollowQueue(open: FollowOpen) {
   function step() {
     timer = undefined;
     while (queue.length > 0) {
-      if (busy()) {
+      if (busy(queue[0])) {
         stop();
         return;
       }
@@ -78,7 +109,8 @@ export function createFollowQueue(open: FollowOpen) {
 
   return {
     push(writes: AgentWriteAction[]) {
-      if (busy()) {
+      if (writes.length === 0) return;
+      if (busy(writes[0])) {
         stop();
         return;
       }

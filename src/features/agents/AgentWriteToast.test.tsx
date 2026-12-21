@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -5,6 +6,7 @@ import type { AgentSummary, AgentWriteAction } from "../../convex/tripcastApi";
 import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { createFakeConvexClient, type FakeConvexClient } from "../../test/fakeConvexClient";
 import { AgentWriteToasts } from "./AgentWriteToast";
+import { setFollowEdits } from "./followEditsSetting";
 
 vi.mock("convex/react", async () => (await import("../../test/fakeConvexClient")).fakeConvexReact);
 
@@ -63,13 +65,14 @@ const publish = async () => {
 async function mount() {
   const onOpen = vi.fn();
   const onShowAll = vi.fn();
+  const onFollow = vi.fn();
   const view = render(
     <TripContextTestProvider value={{ viewingTripId: "trip-1" }}>
-      <AgentWriteToasts token="test-token" onOpen={onOpen} onShowAll={onShowAll} />
+      <AgentWriteToasts token="test-token" onOpen={onOpen} onShowAll={onShowAll} onFollow={onFollow} />
     </TripContextTestProvider>,
   );
   await flush();
-  return { ...view, onOpen, onShowAll };
+  return { ...view, onOpen, onShowAll, onFollow };
 }
 
 const texts = () => screen.queryAllByRole("status").map((el) => el.textContent);
@@ -192,5 +195,130 @@ describe("agent write toasts", () => {
     disconnects = [...disconnects, { credentialId: "agent-2", agentName: "Claude", agentLabel: "phone", createdAt: 900 }];
     await mount();
     expect(texts()).toEqual(["Claude (phone) was disconnected: its sign-in was reused. Connect it again if this was you."]);
+  });
+});
+
+describe("agent write toasts: story tools and navigation", () => {
+  const fresh = (seq: number, over: Partial<AgentWriteAction> = {}) => write(seq, { createdAt: Date.now(), ...over });
+
+  it("says what each new tool did, and opens the Story of an edit", async () => {
+    const { onOpen } = await mount();
+    setFollowEdits(true);
+    rows = [
+      fresh(101, { tool: "update_story" }),
+      fresh(102, { tool: "focus_story" }),
+      fresh(103, { tool: "focus_map", resultId: "map", target: { lat: 1, lon: 2 } }),
+    ];
+    await publish();
+    expect(texts()).toEqual([
+      "Claude updated a storyTap to open",
+      "Claude showed a storyTap to open",
+      "Claude showed a place on the mapTap to open",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /updated a story/ }));
+    expect(onOpen).toHaveBeenCalledWith(rows[0]);
+  });
+
+  it("shows a delete with nothing to tap or open", async () => {
+    const { onOpen } = await mount();
+    rows = [write(101, { tool: "delete_story", tripId: "trip-2", tripTitle: "Other Trip" })];
+    await publish();
+    expect(texts()).toEqual(["Claude deleted a story from Other Trip"]);
+    expect(screen.queryByRole("button", { name: /deleted a story/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Tap to open")).not.toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it.each(["focus_story", "focus_map"])("drops %s with no toast while Follow AI Edits is off, and shows the rest", async (tool) => {
+    const { onFollow } = await mount();
+    rows = [fresh(101, { tool }), fresh(102, { tool: "update_story" })];
+    await publish();
+    expect(texts()).toEqual(["Claude updated a storyTap to open"]);
+    expect(onFollow).toHaveBeenCalledTimes(0);
+  });
+
+  it("turning Follow AI Edits on mid-session hands writes on, from the same single listener", async () => {
+    const { onFollow } = await mount();
+    rows = [fresh(101)];
+    await publish();
+    expect(onFollow).not.toHaveBeenCalled();
+
+    setFollowEdits(true);
+    rows = [...rows, fresh(102, { tool: "focus_story" })];
+    await publish();
+    expect(onFollow).toHaveBeenCalledTimes(1);
+    expect(onFollow).toHaveBeenCalledWith([rows[1]]);
+    expect(texts()).toContain("Claude showed a storyTap to open");
+    expect(client.active().filter((s) => s.name === WRITES)).toHaveLength(1);
+  });
+
+  it("drops a navigation write older than 60 seconds, but not an old edit", async () => {
+    setFollowEdits(true);
+    const { onFollow } = await mount();
+    rows = [
+      fresh(101, { tool: "focus_map", createdAt: Date.now() - 61_000 }),
+      fresh(102, { tool: "focus_story", createdAt: Date.now() - 59_000 }),
+      fresh(103, { tool: "update_story", createdAt: Date.now() - 3_600_000 }),
+    ];
+    await publish();
+    expect(texts()).toEqual(["Claude showed a storyTap to open", "Claude updated a storyTap to open"]);
+    expect(onFollow).toHaveBeenCalledWith([rows[1], rows[2]]);
+  });
+
+  it("does not show a disconnect another tab showed while it waited, and counts the other tab's mark", async () => {
+    await mount();
+    rows = [101, 102, 103].map((seq) => write(seq));
+    disconnects = [{ credentialId: "agent-1", agentName: "Claude", agentLabel: null, createdAt: 500 }];
+    await publish();
+    // Three writes on screen, the notice waiting behind them.
+    expect(texts()).toHaveLength(3);
+
+    // The other tab shows it: its mark reaches this tab as a storage event.
+    localStorage.setItem("tripcast.agent.disconnectSeenAt", "500");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "tripcast.agent.disconnectSeenAt", newValue: "500" })));
+    await flush();
+    expect(client.log.filter((r) => r.name === SUMMARY).map((r) => r.args.disconnectSeenAt)).toContain(500);
+
+    await wait(8000);
+    expect(texts()).toEqual([]);
+    await wait(8000);
+    expect(texts()).toEqual([]);
+  });
+
+  it("still shows a disconnect once when nothing marked it elsewhere, and marks it", async () => {
+    connections = [];
+    await mount();
+    disconnects = [{ credentialId: "agent-1", agentName: "Claude", agentLabel: null, createdAt: 500 }];
+    await publish();
+    expect(texts()).toEqual(["Claude was disconnected: its sign-in was reused. Connect it again if this was you."]);
+    expect(localStorage.getItem("tripcast.agent.disconnectSeenAt")).toBe("500");
+    // Its own mark does not hide it again.
+    await wait(4000);
+    expect(texts()).toHaveLength(1);
+  });
+
+  it("shows a disconnect in StrictMode too, where effects run twice and its own mark must not hide it", async () => {
+    connections = [];
+    render(
+      <StrictMode>
+        <TripContextTestProvider value={{ viewingTripId: "trip-1" }}>
+          <AgentWriteToasts token="test-token" onOpen={vi.fn()} onShowAll={vi.fn()} />
+        </TripContextTestProvider>
+      </StrictMode>,
+    );
+    await flush();
+    disconnects = [{ credentialId: "agent-1", agentName: "Claude", agentLabel: null, createdAt: 500 }];
+    await publish();
+    expect(texts()).toEqual(["Claude was disconnected: its sign-in was reused. Connect it again if this was you."]);
+    await wait(4000);
+    expect(texts()).toHaveLength(1);
+  });
+
+  it("ignores unrelated storage changes", async () => {
+    await mount();
+    const before = client.log.length;
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "something.else", newValue: "1" })));
+    await flush();
+    expect(client.log.length).toBe(before);
   });
 });

@@ -123,7 +123,7 @@ import { tripErrorInfo } from "../trips/tripSwitchState";
 import { useTripClientKey } from "../trips/privateTripView";
 import type { TripTarget } from "../trips/tripTypes";
 import { announcePaneOpened, subscribePaneOpened } from "../trips/paneExclusion";
-import type { AgentOpenRequest } from "../agents/followQueue";
+import { isBusyFor, type AgentOpenRequest } from "../agents/followQueue";
 import { useIsBusy } from "../agents/useIsBusy";
 import { useNativeTrackingState } from "../../native/nativeTrackingState";
 import { useNativeReadinessState } from "../../native/nativeReadinessState";
@@ -4812,7 +4812,7 @@ export default function TripMap({
       if (write.tool === "create_mission") {
         at = await tripConvex.query(tripcastApi.missions.getMission, { token, missionId: write.resultId, ...trip });
         found = Boolean(at);
-      } else if (write.tool === "add_story") {
+      } else if (write.tool === "add_story" || write.tool === "update_story" || write.tool === "focus_story") {
         story = await tripConvex.query(tripcastApi.journalEvents.getStoryEventByCheckpoint, { token, checkpointId: write.resultId, ...trip });
         at = story;
         found = Boolean(story);
@@ -4820,7 +4820,12 @@ export default function TripMap({
         const activity = await tripConvex.query(tripcastApi.currentActivity.travelerGetCurrentActivity, { token, ...trip });
         at = activity;
         found = activity?._id === write.resultId;
+      } else if (write.tool === "focus_map") {
+        // Nothing to look up: the place came with the write.
+        at = write.target ?? null;
+        found = Boolean(at);
       } else {
+        // `delete_story` and tools this version does not know have nothing to open.
         return;
       }
     } catch (error) {
@@ -4830,7 +4835,7 @@ export default function TripMap({
     // A later tap wins.
     if (latestAgentItemRef.current !== write) return;
     // A followed item is dropped if the Traveler touched anything or became busy meanwhile.
-    if (write.follow && (!write.follow.isCurrent() || isBusy())) return;
+    if (write.follow && (!write.follow.isCurrent() || isBusyFor(write))) return;
     if (!found) {
       // Following is unasked, so it stays quiet.
       if (!write.follow) showToast("That item no longer exists.");
@@ -4857,8 +4862,9 @@ export default function TripMap({
     const { write, story, at } = agentOpen;
     setAgentOpen(null);
     // Checked again: a trip switch may have come between.
-    if (write.follow && (!write.follow.isCurrent() || isBusy())) return;
-    write.follow?.claim();
+    if (write.follow && (!write.follow.isCurrent() || isBusyFor(write))) return;
+    // A map move opens nothing, so there is nothing for the Traveler to own.
+    if (write.tool !== "focus_map") write.follow?.claim();
     setHighlightedActivity(null);
     const located = at?.lat !== undefined && at.lon !== undefined ? { lat: at.lat, lon: at.lon } : null;
     // The followed item's own focus wins over the new trip's camera fit.
@@ -4876,12 +4882,30 @@ export default function TripMap({
       }
       return;
     }
-    music.sfx("page");
+    if (write.tool !== "focus_map") music.sfx("page");
     setIsMissionsPanelOpen(false);
     setIsJournalOpen(false);
     setIsVotePanelOpen(false);
     setIsTravelFundsSheetOpen(false);
     setIsAchievementsOpen(false);
+    if (write.tool === "focus_map") {
+      // A request to look at a place: the read-only Story was closed above; nothing else opens.
+      const map = mapRef.current;
+      if (located && map && !mapServiceUnavailableRef.current) {
+        stopFollowing();
+        activeFocusRef.current = null;
+        pendingFocusRef.current = null;
+        focusAdjustArmRef.current = null;
+        // The agent's zoom is exact (the backend keeps it inside this map's range); with none the zoom stays.
+        map.easeTo({
+          center: [located.lon, located.lat],
+          zoom: write.target?.zoom ?? map.getZoom(),
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          duration: 700,
+        });
+      }
+      return;
+    }
     if (story) {
       setStoryDebugSource(source);
       setSelectedStoryDetail({ eventId: story._id, checkpointId: story.checkpointId, fallbackEvent: story });

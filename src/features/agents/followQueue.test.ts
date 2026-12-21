@@ -1,7 +1,10 @@
+import { fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentWriteAction } from "../../convex/tripcastApi";
-import { createFollowQueue, FOLLOW_STEP_MS, type FollowTicket } from "./followQueue";
+import { setFollowEdits, setFollowOverStory } from "./followEditsSetting";
+import { createFollowQueue, FOLLOW_STEP_MS, isWantedWrite, NAVIGATION_MAX_AGE_MS, type FollowTicket } from "./followQueue";
+import { useIsBusy } from "./useIsBusy";
 
 const write = (resultId: string) => ({ resultId }) as AgentWriteAction;
 
@@ -117,5 +120,78 @@ describe("follow queue", () => {
     dialog!.remove();
     vi.advanceTimersByTime(3 * FOLLOW_STEP_MS);
     expect(opened).toEqual(["a"]);
+  });
+});
+
+describe("navigation writes", () => {
+  const tool = (name: string, resultId = name) => ({ resultId, tool: name }) as AgentWriteAction;
+  let reading: ReturnType<typeof renderHook>;
+
+  beforeEach(() => {
+    localStorage.clear();
+    // A Story the Traveler opened and is reading: its sheet is on the page.
+    reading = renderHook(() => useIsBusy({}, { storyDetail: true }));
+    showDialog();
+    dialog!.dataset.role = "story-detail";
+  });
+  afterEach(() => reading.unmount());
+
+  it.each(["focus_story", "focus_map"])("%s may replace a Story being read, whatever the setting", (name) => {
+    queue.push([tool(name)]);
+    expect(opened).toEqual([name]);
+  });
+
+  it.each(["add_story", "update_story", "create_mission", "set_current_activity"])(
+    "%s waits for the Traveler: it does not replace a Story being read",
+    (name) => {
+      queue.push([tool(name)]);
+      expect(opened).toEqual([]);
+    },
+  );
+
+  it("lets any tool replace a Story being read once the Traveler allows it, but only with Follow AI Edits on", () => {
+    setFollowOverStory(true);
+    queue.push([tool("add_story")]);
+    expect(opened).toEqual([]);
+    setFollowEdits(true);
+    queue.push([tool("add_story")]);
+    expect(opened).toEqual(["add_story"]);
+  });
+
+  it("still stops at a form, a dialog, an editor or a finger on the screen", () => {
+    const extra = document.body.appendChild(document.createElement("div"));
+    extra.setAttribute("role", "dialog");
+    queue.push([tool("focus_story")]);
+    expect(opened).toEqual([]);
+    extra.remove();
+
+    const editor = renderHook(() => useIsBusy({ storyEditing: true }));
+    queue.push([tool("focus_map")]);
+    expect(opened).toEqual([]);
+    editor.unmount();
+
+    fireEvent.pointerDown(document.body, { pointerId: 1, isPrimary: true });
+    queue.push([tool("focus_story")]);
+    expect(opened).toEqual([]);
+  });
+});
+
+describe("which writes are shown at all", () => {
+  const NOW = 1_000_000;
+  const at = (name: string, age: number) => ({ tool: name, createdAt: NOW - age });
+
+  it.each(["focus_story", "focus_map"])("drops %s while Follow AI Edits is off", (name) => {
+    expect(isWantedWrite(at(name, 0), NOW, false)).toBe(false);
+    expect(isWantedWrite(at(name, 0), NOW, true)).toBe(true);
+  });
+
+  it("drops a navigation write older than 60 seconds, and only a navigation write", () => {
+    expect(NAVIGATION_MAX_AGE_MS).toBe(60_000);
+    expect(isWantedWrite(at("focus_map", 60_000), NOW, true)).toBe(true);
+    expect(isWantedWrite(at("focus_map", 60_001), NOW, true)).toBe(false);
+    expect(isWantedWrite(at("focus_story", 61_000), NOW, true)).toBe(false);
+    for (const name of ["add_story", "update_story", "delete_story", "create_mission", "set_current_activity", "unknown_tool"]) {
+      expect(isWantedWrite(at(name, 24 * 60 * 60 * 1000), NOW, false)).toBe(true);
+    }
   });
 });

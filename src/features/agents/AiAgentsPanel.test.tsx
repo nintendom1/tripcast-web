@@ -10,7 +10,7 @@ import { createFakeConvexClient, type FakeConvexClient } from "../../test/fakeCo
 import { ConvexUsageScreen } from "../options/ConvexUsageScreen";
 import OptionsSheet from "../options/OptionsSheet";
 import AiAgentsPanel from "./AiAgentsPanel";
-import { getSwitchTrips } from "./followEditsSetting";
+import { getFollowOverStory, getSwitchTrips } from "./followEditsSetting";
 
 vi.mock("convex/react", async () => (await import("../../test/fakeConvexClient")).fakeConvexReact);
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
@@ -472,5 +472,53 @@ describe("refused agent requests warning", () => {
     client.log.length = 0;
     render(usageScreen("follower"));
     expect(client.log).toEqual([]);
+  });
+});
+
+describe("AiAgentsPanel story tools and navigation", () => {
+  const entry = (tool: string, tripTitle: string | null = "Synthetic Trip"): AgentAction => ({
+    ...(server.actions[0] as Extract<AgentAction, { kind: "write" }>),
+    actionId: `action-${tool}`,
+    tool,
+    tripTitle,
+  });
+
+  it("names the four new actions, and offers Open for all but a delete", () => {
+    server.actions = [entry("update_story"), entry("delete_story"), entry("focus_story"), entry("focus_map")];
+    renderPanel();
+    expect(screen.getByText("Claude Code (laptop) · updated a story · Synthetic Trip")).toBeInTheDocument();
+    expect(screen.getByText("Claude Code (laptop) · deleted a story · Synthetic Trip")).toBeInTheDocument();
+    expect(screen.getByText("Claude Code (laptop) · showed a story · Synthetic Trip")).toBeInTheDocument();
+    expect(screen.getByText("Claude Code (laptop) · showed a place on the map · Synthetic Trip")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Open: .*deleted a story/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the item of an edit from Activity", async () => {
+    server.actions = [entry("update_story")];
+    const { onOpenItem } = renderPanel();
+    await setup().click(screen.getByRole("button", { name: /^Open: .*updated a story/ }));
+    expect(onOpenItem).toHaveBeenCalledWith(expect.objectContaining({ tool: "update_story" }));
+  });
+
+  it("has a third switch, off by default, that needs Follow AI Edits and keeps its value", async () => {
+    const user = setup();
+    renderPanel();
+    const follow = screen.getByRole("switch", { name: "Follow AI Edits" });
+    const over = screen.getByRole("switch", { name: "Allow AI navigation while viewing a story" });
+    expect(screen.getByText("An agent's change can replace a Story you are reading. Needs Follow AI Edits. Saved on this device.")).toBeInTheDocument();
+    expect(over).not.toBeChecked();
+    expect(over).toBeDisabled();
+
+    await user.click(follow);
+    await user.click(over);
+    expect(getFollowOverStory()).toBe(true);
+    expect(localStorage.getItem("tripcast.agent.followOverStory")).toBe("true");
+
+    await user.click(follow);
+    expect(getFollowOverStory()).toBe(false);
+    expect(over).toBeDisabled();
+    await user.click(follow);
+    expect(over).toBeChecked();
   });
 });

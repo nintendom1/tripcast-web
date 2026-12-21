@@ -63,4 +63,45 @@ describe("useIsBusy", () => {
     fireEvent.click(toggle);
     expect(isBusy()).toBe(false);
   });
+
+  describe("a Story being read", () => {
+    it("is busy unless a followed write may replace it, and its sheet is skipped with it", () => {
+      renderHook(() => useIsBusy({}, { storyDetail: true }));
+      addDialog("dialog", "story-detail");
+      expect(isBusy()).toBe(true);
+      expect(isBusy({ ignoreStory: false })).toBe(true);
+      expect(isBusy({ ignoreStory: true })).toBe(false);
+    });
+
+    it("counts a Story sheet found on the page unless the write may replace a Story", () => {
+      addDialog("dialog", "story-detail");
+      expect(isBusy()).toBe(true);
+      expect(isBusy({ ignoreStory: false })).toBe(true);
+      expect(isBusy({ ignoreStory: true })).toBe(false);
+    });
+
+    it("never skips an editor, another dialog or menu, or anything else that is reported", () => {
+      const editing = renderHook(({ on }) => useIsBusy({ storyEditing: on }, { storyDetail: true }), { initialProps: { on: true } });
+      addDialog("dialog", "story-detail");
+      expect(isBusy({ ignoreStory: true })).toBe(true);
+      editing.rerender({ on: false });
+      expect(isBusy({ ignoreStory: true })).toBe(false);
+
+      addDialog("dialog", "other");
+      expect(isBusy({ ignoreStory: true })).toBe(true);
+    });
+
+    it.each<BusyCondition>(["checkIn", "replay", "coordinatePick", "travelerState", "mapDialog"])(
+      "still stops a write that may replace the Story while %s is reported",
+      (condition) => {
+        renderHook(() => useIsBusy({ [condition]: true }, { storyDetail: true }));
+        expect(isBusy({ ignoreStory: true })).toBe(true);
+      },
+    );
+
+    it("does not hide the Missions pane of a Traveler who is using it", () => {
+      renderHook(() => useIsBusy({}, { dockPane: true }));
+      expect(isBusy({ ignoreStory: true })).toBe(true);
+    });
+  });
 });

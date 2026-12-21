@@ -1257,3 +1257,39 @@ describe("OptionsSheet IosExpirationCountdown", () => {
     expect(screen.queryByText("Sideload Profile")).not.toBeInTheDocument();
   });
 });
+
+describe("OptionsSheet AI agents row", () => {
+  function summaryWith(connections: { credentialId: string; endsAt: number | null }[]) {
+    setupMocks({ travelerTimeZone: "UTC" });
+    const base = vi.mocked(convexReact.useQuery).getMockImplementation() as (...args: unknown[]) => unknown;
+    vi.mocked(convexReact.useQuery).mockImplementation(((ref: unknown, ...rest: unknown[]) =>
+      ref === tripcastApi.agentConnections.travelerGetAgentSummary ? { connections, disconnects: [] } : base(ref, ...rest)) as never);
+  }
+
+  it("counts the connections that have not ended", async () => {
+    summaryWith([
+      { credentialId: "a", endsAt: null },
+      { credentialId: "b", endsAt: Date.now() + 60_000 },
+      { credentialId: "c", endsAt: Date.now() - 1_000 },
+    ]);
+    renderOptions();
+    expect(await screen.findByText("2 connected")).toBeInTheDocument();
+  });
+
+  it("stops counting a connection that ends while Options stays open", async () => {
+    summaryWith([
+      { credentialId: "a", endsAt: null },
+      { credentialId: "b", endsAt: Date.now() + 600 },
+    ]);
+    renderOptions();
+    expect(await screen.findByText("2 connected")).toBeInTheDocument();
+    expect(await screen.findByText("1 connected", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("says none are connected when the last one ends", async () => {
+    summaryWith([{ credentialId: "b", endsAt: Date.now() + 600 }]);
+    renderOptions();
+    expect(await screen.findByText("1 connected")).toBeInTheDocument();
+    expect(await screen.findByText("None connected", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+});
