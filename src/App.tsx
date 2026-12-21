@@ -5,9 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { tripcastApi, type AgentWriteAction } from "./convex/tripcastApi";
 import { AgentWriteToasts } from "./features/agents/AgentWriteToast";
-import { useFollowQueue, type AgentOpenRequest } from "./features/agents/followQueue";
-import { getFollowEdits, getSwitchTrips, useFollowEdits } from "./features/agents/followEditsSetting";
-import { useAgentWrites } from "./features/agents/useAgentWrites";
+import { NOTHING_TO_OPEN, useFollowQueue, type AgentOpenRequest } from "./features/agents/followQueue";
+import { getFollowEdits, getSwitchTrips } from "./features/agents/followEditsSetting";
 import { useIsBusy } from "./features/agents/useIsBusy";
 import { CalmChip } from "./features/calm/CalmChip";
 import { useCalmMode } from "./features/calm/useCalmMode";
@@ -318,7 +317,6 @@ function ConnectedApp() {
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   // The agent write the Traveler asked to open; TripMap takes it once mounted.
   const [agentItem, setAgentItem] = useState<AgentOpenRequest | null>(null);
-  const followEdits = useFollowEdits();
   const [isEndTripOpen, setIsEndTripOpen] = useState(false);
   const [isCreditsOpen, setIsCreditsOpen] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
@@ -953,14 +951,9 @@ function ConnectedApp() {
       />
       {screen}
       {role === "traveler" ? (
-        // A failing agent query only silences the notices.
+        // A failing agent query only silences the notices (and Follow AI Edits with them).
         <ErrorBoundary key={session.token} fallback={null}>
-          <AgentWriteToasts token={session.token} onOpen={openAgentItem} onShowAll={openAiAgents} />
-        </ErrorBoundary>
-      ) : null}
-      {role === "traveler" && followEdits ? (
-        <ErrorBoundary key={`follow:${session.token}`} fallback={null}>
-          <FollowAgentEdits token={session.token} onFollow={setAgentItem} />
+          <AgentWrites token={session.token} onOpen={openAgentItem} onShowAll={openAiAgents} onFollow={setAgentItem} />
         </ErrorBoundary>
       ) : null}
     </TripContextProvider>
@@ -1174,19 +1167,25 @@ function ConnectedApp() {
   );
 }
 
-const ignoreDisconnects = () => {};
-
-/** Mounted while Follow AI Edits is on: hands each new agent write to the map in turn. The toasts stay separate. */
-function FollowAgentEdits({ token, onFollow }: { token: string; onFollow: (request: AgentOpenRequest) => void }) {
+/**
+ * The Traveler's agent notices and Follow AI Edits, on one listener for agent writes (the toasts own it): each new write
+ * is shown as a toast, and handed to the follow queue, which opens it on the map in turn while Follow AI Edits is on.
+ */
+function AgentWrites({ token, onOpen, onShowAll, onFollow }: {
+  token: string;
+  onOpen: (write: AgentWriteAction) => void;
+  onShowAll: () => void;
+  onFollow: (request: AgentOpenRequest) => void;
+}) {
   const { viewingTripId } = useOptionalTripContext();
   const push = useFollowQueue((write, follow) => {
     const elsewhere = viewingTripId !== null && write.tripId !== null && write.tripId !== viewingTripId;
-    if (!getFollowEdits() || (elsewhere && !getSwitchTrips())) return false;
+    // A deleted Story leaves nothing to open: the queue moves straight on to the next write.
+    if (NOTHING_TO_OPEN.has(write.tool) || !getFollowEdits() || (elsewhere && !getSwitchTrips())) return false;
     onFollow({ ...write, follow });
     return true;
   });
-  useAgentWrites(token, push, ignoreDisconnects);
-  return null;
+  return <AgentWriteToasts token={token} onOpen={onOpen} onShowAll={onShowAll} onFollow={push} />;
 }
 
 function Toasts({ resetToastMessage, testToastMessage }: { resetToastMessage: string | null, testToastMessage: string | null }) {

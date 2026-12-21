@@ -10,7 +10,15 @@ import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { FeatureBoundary } from "../../components/resilience/FeatureBoundary";
 import { PendingNotice } from "../../components/resilience/PendingNotice";
 import { formatRelativeTime } from "../travelstate/travelerStateUtils";
-import { setFollowEdits, setSwitchTrips, useFollowEdits, useSwitchTrips } from "./followEditsSetting";
+import {
+  setFollowEdits,
+  setFollowOverStory,
+  setSwitchTrips,
+  useFollowEdits,
+  useFollowOverStory,
+  useSwitchTrips,
+} from "./followEditsSetting";
+import { NOTHING_TO_OPEN } from "./followQueue";
 
 type Agent = AgentList["agents"][number];
 type Pool = AgentList["pool"];
@@ -30,6 +38,10 @@ const POOL_LIMITS = [
 const TOOL_ACTIONS: Record<string, string> = {
   create_mission: "added a mission",
   add_story: "added a story",
+  update_story: "updated a story",
+  delete_story: "deleted a story",
+  focus_story: "showed a story",
+  focus_map: "showed a place on the map",
   set_current_activity: "set the current activity",
 };
 
@@ -298,7 +310,7 @@ function ActivityRow({ action, now, onOpen }: {
     <li className="flex items-center gap-3 px-4 py-3">
       <span className="shrink-0 text-xs text-[var(--ink-3)]">{time}</span>
       <span className="min-w-0 flex-1 break-words text-sm text-[var(--ink-1)]">{text}</span>
-      {action.kind === "write" ? (
+      {action.kind === "write" && !NOTHING_TO_OPEN.has(action.tool) ? (
         <Button size="sm" variant="ghost" type="button" aria-label={`Open: ${text}`} onClick={() => onOpen(action)}>
           Open
         </Button>
@@ -355,6 +367,7 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
   const setPermissions = useMutation(tripcastApi.agentConnections.travelerSetAgentPermissions);
   const followEdits = useFollowEdits();
   const switchTrips = useSwitchTrips();
+  const followOverStory = useFollowOverStory();
   const now = useNow();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // The target outlives `shareOpen` so the dialog keeps its text while it closes.
@@ -432,6 +445,13 @@ export default function AiAgentsPanel({ token, onOpenItem }: {
           checked={switchTrips}
           disabled={!followEdits}
           onChange={setSwitchTrips}
+        />
+        <SwitchRow
+          title="Allow AI navigation while viewing a story"
+          detail="An agent's change can replace a Story you are reading. Needs Follow AI Edits. Saved on this device."
+          checked={followOverStory}
+          disabled={!followEdits}
+          onChange={setFollowOverStory}
         />
       </div>
       {/* Its own boundary: a broken activity list must never take Revoke away. */}

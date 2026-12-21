@@ -3,6 +3,7 @@ import { useConvex, useQuery } from "convex/react";
 
 import { tripcastApi, type AgentSummary, type AgentWriteAction } from "../../convex/tripcastApi";
 import { log as debugLog } from "../../debug/debugLogger";
+import { useLiveConnectionCount } from "./useLiveConnectionCount";
 
 // The newest disconnect notice shown on this device.
 const DISCONNECT_SEEN_KEY = "tripcast.agent.disconnectSeenAt";
@@ -11,7 +12,8 @@ const MOVE_CURSOR_AT = 15;
 
 export type AgentDisconnect = AgentSummary["disconnects"][number];
 
-function readDisconnectSeenAt(): number {
+/** The newest disconnect notice any tab of this device has shown. */
+export function readDisconnectSeenAt(): number {
   try {
     return Number(localStorage.getItem(DISCONNECT_SEEN_KEY)) || 0;
   } catch {
@@ -35,24 +37,20 @@ export function useAgentWrites(
     ...(seenAt ? { disconnectSeenAt: seenAt } : {}),
   });
 
-  // The summary is briefly unknown while it re-subscribes: keep the last answer so the write listener stays put.
-  const [connected, setConnected] = useState(false);
-  // Ended connections stay listed until removed, so only live ones count; re-check at the next end
-  // (one timer, no polling) so an agent expiring during a session stops the listener.
-  const [now, setNow] = useState(() => Date.now());
-  const connections = summary?.connections;
-  const nextEnd =
-    connections?.reduce<number | null>(
-      (soonest, c) => (c.endsAt !== null && c.endsAt > now && (soonest === null || c.endsAt < soonest) ? c.endsAt : soonest),
-      null,
-    ) ?? null;
+  // Another tab of this device showed a notice: it counts as shown here too (its mark reaches us as a storage event).
   useEffect(() => {
-    if (nextEnd === null) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(nextEnd - Date.now(), 0) + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-    // `now` re-arms the timer after a capped wake-up (setTimeout tops out near 24.8 days).
-  }, [nextEnd, now]);
-  const connectionCount = connections?.filter((c) => c.endsAt === null || c.endsAt > now).length;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== DISCONNECT_SEEN_KEY) return;
+      setSeenAt((current) => Math.max(current, readDisconnectSeenAt()));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // The summary is briefly unknown while it re-subscribes: keep the last answer so the write listener stays put.
+  // Only live connections count, so an agent expiring during a session stops the listener.
+  const [connected, setConnected] = useState(false);
+  const connectionCount = useLiveConnectionCount(summary?.connections);
   if (connectionCount !== undefined && connected !== connectionCount > 0) setConnected(connectionCount > 0);
 
   // Listening starts after the last write so far, asked once. The argument then stays fixed until the cursor moves.
