@@ -15,6 +15,8 @@ import { tripErrorInfo } from "../features/trips/tripSwitchState";
 import { getNativePublishingTags } from "../native/nativePublishingSignal";
 import { uploadStoryImage, type StoryImageDraft } from "../features/journal/storyImageUpload";
 import { registerPlugin } from "@capacitor/core";
+import { ConvexError } from "convex/values";
+import { log as debugLog } from "../debug/debugLogger";
 
 interface LiveActivityPlugin {
   isAvailable(): Promise<{ value: boolean }>;
@@ -40,6 +42,41 @@ if (import.meta.env.DEV && (SIM_SLOW_MS || SIM_FAIL_RATE || SIM_LINK_FAIL_RATE))
   console.info(
     `[BackgroundSave SIM] slow=${SIM_SLOW_MS}ms fail=${SIM_FAIL_RATE} linkFail=${SIM_LINK_FAIL_RATE}`,
   );
+}
+
+// Automatic retry of a save that failed on upload or network. The delay doubles from 4 s to at most 5 minutes, and
+// there are at most 12 automatic attempts in a row: 4 + 8 + 16 + 32 + 64 + 128 + 256 s, then 5 x 300 s, about 33
+// minutes in all. After that the save waits for the Traveler (Retry), the `online` event or the next launch, which
+// each start a fresh round. This replaces a 30 s cap with no limit: 120 attempts an hour for as long as the app stayed
+// open, and again after every relaunch. A Story written offline stays queued for hours either way.
+const RETRY_BASE_MS = 4000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
+const MAX_AUTO_ATTEMPTS = 12;
+
+/** When to retry after failure number `failures` (1 for the first), or undefined once the automatic attempts are used up. */
+export function nextRetryAtFor(failures: number, now: number): number | undefined {
+  if (failures > MAX_AUTO_ATTEMPTS) return undefined;
+  return now + Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+}
+
+/** The server's plain-string refusals of a photo (`storyImageFailures` in the backend): the stored upload is no good. */
+const IMAGE_REJECTIONS = ["Story image not found.", "Story image must be an image file.", "Story image must be 8 MB or smaller."];
+
+function isImageRejection(error: unknown): boolean {
+  return error instanceof ConvexError && IMAGE_REJECTIONS.includes(tripErrorInfo(error).message);
+}
+
+/** The server's rate-limit refusals are plain messages ("Too many …", "… rate limit exceeded"): the app gets no code. */
+const RATE_LIMIT_MESSAGE = /^too many\b|rate limit exceeded/i;
+
+/**
+ * True when the server itself refused the save (a `ConvexError` from the mutation): retrying the same request cannot
+ * help, so it stays failed for the Traveler. A rate limit does not judge the save and clears with time, and a photo the
+ * server refused is fixed by uploading again, so both are retried like a network failure (still a bounded number of times).
+ */
+function isServerRejection(error: unknown): boolean {
+  if (!(error instanceof ConvexError) || isImageRejection(error)) return false;
+  return !RATE_LIMIT_MESSAGE.test(tripErrorInfo(error).message);
 }
 
 /** A save removed from the queue because its trip no longer exists; `message` names the trip. */
@@ -113,6 +150,16 @@ export function isUnplacedSave(save: PendingSave): boolean {
   return save.status === "failed" && !save.tripId && !save.checkpointId && save.error === UNPLACED_SAVE_MESSAGE;
 }
 
+/** A failed save that stopped retrying on network or upload (not refused by the server, not waiting for a trip choice). */
+function canRetryOnItsOwn(save: PendingSave): boolean {
+  return (save.status === "failed" || save.status === "link-failed") && !save.rejected && !isUnplacedSave(save);
+}
+
+/** The save with a new round of automatic attempts, due now. */
+function startFreshRound(save: PendingSave): PendingSave {
+  return { ...save, retryCount: 0, nextRetryAt: Date.now() };
+}
+
 const BackgroundSaveContext = createContext<BackgroundSaveContextType | undefined>(undefined);
 
 export function useBackgroundSave() {
@@ -128,6 +175,8 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
   const completionCallbacks = useRef<Record<string, (id: string, prefill?: any) => void>>({});
   const retryingIds = useRef<Set<string>>(new Set());
   const savesRef = useRef<PendingSave[]>([]);
+  // Saves the device could not store: sent anyway, but a restart would lose them.
+  const [unstoredIds, setUnstoredIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Restored on mount and written back on every change, for this session only (another account never sees them).
   const noticeScope = useMemo(() => sessionScope(token), [token]);
@@ -137,6 +186,44 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
   useEffect(() => {
     writeNotices(noticeState.scope, noticeState.notices);
   }, [noticeState]);
+
+  // Storage is best effort: a failed write is logged and the save is still sent, with a line saying that it will not
+  // survive a restart. Never throws, so a storage error cannot stop a send or make a sent save look failed.
+  const persist = useCallback(async (save: PendingSave) => {
+    try {
+      await savePendingSave(save);
+      setUnstoredIds(prev => {
+        if (!prev.has(save.id)) return prev;
+        const next = new Set(prev);
+        next.delete(save.id);
+        return next;
+      });
+    } catch (error) {
+      debugLog("error", "BackgroundSaveProvider", "save:store_failed", "error", {
+        saveId: save.id,
+        reason: error instanceof Error ? error.name : "unknown",
+      });
+      setUnstoredIds(prev => (prev.has(save.id) ? prev : new Set(prev).add(save.id)));
+    }
+  }, []);
+
+  // Removing a stored save can fail too; it must never turn a sent save into a failed one (a retry would send it twice).
+  const removeStored = useCallback(async (id: string) => {
+    setUnstoredIds(prev => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    try {
+      await deletePendingSave(id);
+    } catch (error) {
+      debugLog("error", "BackgroundSaveProvider", "save:remove_failed", "error", {
+        saveId: id,
+        reason: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  }, []);
 
   const replayImageClient = useConvex();
   const generateUploadUrl = useMutation(tripcastApi.checkpoints.generateStoryImageUploadUrl);
@@ -184,15 +271,18 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
     const title = [context.currentTrip, context.viewingTrip].find((t) => t?.tripId === resolved.tripId)?.title;
     const placed: PendingSave = { ...s, tripId: resolved.tripId, ...(title ? { tripTitle: title } : {}) };
     setSaves(prev => prev.map(x => x.id === s.id ? placed : x));
-    await savePendingSave(placed);
+    await persist(placed);
     return placed;
-  }, [replayImageClient, token]);
+  }, [replayImageClient, token, persist]);
 
   // Load pending saves from IndexedDB on mount and auto-resume interrupted ones.
   useEffect(() => {
-    getAllPendingSaves().then(loadedSaves => {
+    getAllPendingSaves().then(loaded => {
+      // An app launch starts a fresh round of automatic attempts for a save that failed on network or upload.
+      const loadedSaves = loaded.map(save => (canRetryOnItsOwn(save) ? startFreshRound(save) : save));
       setSaves(loadedSaves);
-      loadedSaves.forEach(save => {
+      loadedSaves.forEach((save, i) => {
+        if (save !== loaded[i]) void persist(save);
         if (save.status === "uploading" || save.status === "saving") {
           performSave(save);
         }
@@ -226,16 +316,16 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         // Link-failed retry: checkpoint already created, skip straight to transaction linking
         checkpointId = save.checkpointId;
         setSaves(prev => prev.map(s => s.id === save.id ? { ...s, status: "saving", progress: 80 } : s));
-        await savePendingSave({ ...save, status: "saving", progress: 80 });
+        await persist({ ...save, status: "saving", progress: 80 });
       } else {
-        // Full path: upload image → create checkpoint
-        let imageId: string | undefined;
-        let imageWidth: number | undefined;
-        let imageHeight: number | undefined;
+        // Full path: upload image → create checkpoint. A photo uploaded by an earlier attempt is reused.
+        let imageId: string | undefined = save.uploaded?.imageId;
+        let imageWidth: number | undefined = save.uploaded?.width;
+        let imageHeight: number | undefined = save.uploaded?.height;
 
-        if (save.imageBlob) {
+        if (save.imageBlob && !save.uploaded) {
           setSaves(prev => prev.map(s => s.id === save.id ? { ...s, status: "uploading", progress: 10 } : s));
-          await savePendingSave({ ...save, status: "uploading", progress: 10 });
+          await persist({ ...save, status: "uploading", progress: 10 });
 
           if (SIM_SLOW_MS > 0) await simSleep(SIM_SLOW_MS / 2);
           simMaybeFail(SIM_FAIL_RATE, "[sim] Upload failed");
@@ -253,9 +343,12 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
           imageId = uploadResult.storageId;
           imageWidth = uploadResult.width;
           imageHeight = uploadResult.height;
+          // Kept on the save, so a retry sends it with this photo instead of uploading it again.
+          const uploaded = { imageId: uploadResult.storageId, width: uploadResult.width, height: uploadResult.height };
+          save = { ...save, uploaded };
 
-          setSaves(prev => prev.map(s => s.id === save.id ? { ...s, progress: 50 } : s));
-          await savePendingSave({ ...save, status: "uploading", progress: 50 });
+          setSaves(prev => prev.map(s => s.id === save.id ? { ...s, uploaded, progress: 50 } : s));
+          await persist({ ...save, status: "uploading", progress: 50 });
 
           if (activityId) {
             await LiveActivity.updateUploadActivity({ id: activityId, status: "Photo uploaded", progress: 0.5 }).catch(() => {});
@@ -263,7 +356,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         }
 
         setSaves(prev => prev.map(s => s.id === save.id ? { ...s, status: "saving", progress: 70 } : s));
-        await savePendingSave({ ...save, status: "saving", progress: 70 });
+        await persist({ ...save, status: "saving", progress: 70 });
 
         if (activityId) {
           await LiveActivity.updateUploadActivity({ id: activityId, status: "Saving pin...", progress: 0.8 }).catch(() => {});
@@ -283,8 +376,16 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
             lon: save.data.lon,
             source: save.data.source as any,
             imageId,
+            imageSize: save.data.imageSize,
             imageWidth,
             imageHeight,
+            happenedAt: save.data.happenedAt,
+            moodValue: save.data.moodValue as any,
+            energyLevel: save.data.energyLevel as any,
+            stomachLevel: save.data.stomachLevel as any,
+            stressLevel: save.data.stressLevel as any,
+            schedulePressureLevel: save.data.schedulePressureLevel as any,
+            statusNote: save.data.statusNote,
             awardBadgeType: save.data.awardBadgeType as any,
             ...tripArg,
           });
@@ -329,7 +430,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         // Persist checkpointId before linking — crash-safe two-phase commit
         const withCheckpoint = { ...save, checkpointId, linkStatus: "pending" as const, progress: 80 };
         setSaves(prev => prev.map(s => s.id === save.id ? withCheckpoint : s));
-        await savePendingSave(withCheckpoint);
+        await persist(withCheckpoint);
       }
 
       // Link staged transactions
@@ -362,7 +463,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
 
       if (linkFailed) {
         const retryCount = (save.retryCount ?? 0) + 1;
-        const nextRetryAt = Date.now() + Math.min(Math.pow(2, retryCount) * 2000, 30000);
+        const nextRetryAt = nextRetryAtFor(retryCount, Date.now());
         const linkFailedSave: PendingSave = {
           ...save,
           checkpointId,
@@ -374,7 +475,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
           nextRetryAt,
         };
         setSaves(prev => prev.map(s => s.id === save.id ? linkFailedSave : s));
-        await savePendingSave(linkFailedSave);
+        await persist(linkFailedSave);
         // Checkpoint created successfully — fire callback and event for mission completion UX
         const hasCallback = Boolean(completionCallbacks.current[save.id]);
         completionCallbacks.current[save.id]?.(checkpointId, save.data.prefill);
@@ -388,7 +489,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
 
       // Full success
       setSaves(prev => prev.filter(s => s.id !== save.id));
-      await deletePendingSave(save.id);
+      await removeStored(save.id);
 
       const hasCallback = Boolean(completionCallbacks.current[save.id]);
       completionCallbacks.current[save.id]?.(checkpointId, save.data.prefill);
@@ -409,7 +510,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         // The trip was deleted: this save can never land. Remove it and say which trip it was for.
         const where = save.tripTitle ?? "its trip";
         setSaves(prev => prev.filter(s => s.id !== save.id));
-        await deletePendingSave(save.id);
+        await removeStored(save.id);
         delete completionCallbacks.current[save.id];
         const message = `A save for ${where} was removed because that trip no longer exists.`;
         setNoticeState(prev => ({ ...prev, notices: [...prev.notices.filter(n => n.id !== save.id), { id: save.id, message }] }));
@@ -423,19 +524,28 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
       const where = offScreenTripTitle(save);
       const errorMessage = where ? `${baseMessage} (${where})` : baseMessage;
       const retryCount = (save.retryCount ?? 0) + 1;
-      // A save that cannot be placed on a trip is not retried on a timer: the Traveler retries or dismisses it.
-      const nextRetryAt = error instanceof UnplacedSaveError && !error.retryable
+      // The server refused the stored photo: forget it, so the next attempt uploads again.
+      if (save.uploaded && isImageRejection(error)) {
+        const { uploaded: _forgotten, ...withoutPhoto } = save;
+        save = withoutPhoto;
+      }
+      // A refusal by the server, and a save that cannot be placed on a trip, are not retried on a timer: the Traveler
+      // retries or dismisses them. Everything else (upload, network) is retried a bounded number of times.
+      const rejected = isServerRejection(error);
+      const nextRetryAt = rejected || (error instanceof UnplacedSaveError && !error.retryable)
         ? undefined
-        : Date.now() + Math.min(Math.pow(2, retryCount) * 2000, 30000);
-      const failedSave: PendingSave = { ...save, status: "failed", error: errorMessage, progress: 0, retryCount, nextRetryAt };
+        : nextRetryAtFor(retryCount, Date.now());
+      const failedSave: PendingSave = { ...save, status: "failed", error: errorMessage, progress: 0, retryCount, nextRetryAt, rejected };
       setSaves(prev => prev.map(s => s.id === save.id ? failedSave : s));
-      await savePendingSave(failedSave);
+      await persist(failedSave);
     }
-  }, [token, generateUploadUrl, addCheckpoint, completeMissionAsStory, updateTransaction, replayImageClient, placeSave, offScreenTripTitle]);
+  }, [token, generateUploadUrl, addCheckpoint, completeMissionAsStory, updateTransaction, replayImageClient, placeSave, offScreenTripTitle, persist, removeStored]);
 
   // Auto-retry saves whose backoff timer has expired
   useEffect(() => {
     const interval = setInterval(() => {
+      // Offline: a due retry is skipped and not counted. The `online` event starts a fresh round.
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       const now = Date.now();
       savesRef.current.forEach(save => {
         if (
@@ -446,7 +556,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         ) {
           retryingIds.current.add(save.id);
           const saveToRetry = { ...save, nextRetryAt: undefined };
-          savePendingSave(saveToRetry).catch(console.error);
+          void persist(saveToRetry);
           setSaves(prev => prev.map(s => s.id === save.id ? saveToRetry : s));
           performSave(saveToRetry).finally(() => {
             retryingIds.current.delete(save.id);
@@ -455,7 +565,20 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [performSave]);
+  }, [performSave, persist]);
+
+  // Coming back online starts a fresh round of automatic attempts for every save that stopped on network or upload.
+  useEffect(() => {
+    const onOnline = () => {
+      const fresh = savesRef.current.filter(save => canRetryOnItsOwn(save) && !retryingIds.current.has(save.id));
+      if (fresh.length === 0) return;
+      const started = new Map(fresh.map(save => [save.id, startFreshRound(save)]));
+      setSaves(prev => prev.map(s => started.get(s.id) ?? s));
+      started.forEach(save => void persist(save));
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [persist]);
 
   const startSave = useCallback(async (data: PendingSave["data"], image?: StoryImageDraft, onComplete?: (id: string, prefill?: any) => void, trip?: TripTarget | null) => {
     const id = crypto.randomUUID();
@@ -481,12 +604,12 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
     };
 
     setSaves(prev => [...prev, newSave]);
-    await savePendingSave(newSave);
+    await persist(newSave);
 
     performSave(newSave);
 
     return id;
-  }, [performSave]);
+  }, [performSave, persist]);
 
   const retrySave = useCallback(async (id: string, trip?: TripTarget | null) => {
     const save = savesRef.current.find(s => s.id === id);
@@ -494,25 +617,32 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
     retryingIds.current.add(id);
     // A trip the Traveler chose for a save that has none (and no Story yet) is stamped; a save's own trip never changes.
     const chosen = trip && !save.tripId && !save.checkpointId ? { tripId: trip.tripId, tripTitle: trip.title } : {};
-    const saveToRetry = { ...save, ...chosen, nextRetryAt: undefined };
+    // A manual retry starts a fresh round of automatic attempts.
+    const saveToRetry = { ...save, ...chosen, nextRetryAt: undefined, retryCount: 0, rejected: false };
     setSaves(prev => prev.map(s => s.id === id ? saveToRetry : s));
-    await savePendingSave(saveToRetry);
+    await persist(saveToRetry);
     performSave(saveToRetry).finally(() => {
       retryingIds.current.delete(id);
     });
-  }, [performSave]);
+  }, [performSave, persist]);
 
   const dismissSave = useCallback(async (id: string) => {
     setSaves(prev => prev.filter(s => s.id !== id));
-    await deletePendingSave(id);
-  }, []);
+    await removeStored(id);
+  }, [removeStored]);
 
   const dismissNotice = useCallback((id: string) => {
     setNoticeState(prev => ({ ...prev, notices: prev.notices.filter(n => n.id !== id) }));
   }, []);
 
+  // Saves the device could not store say so, wherever their status is shown.
+  const visibleSaves = useMemo(
+    () => (unstoredIds.size === 0 ? saves : saves.map(s => (unstoredIds.has(s.id) ? { ...s, notStored: true } : s))),
+    [saves, unstoredIds],
+  );
+
   const value = {
-    saves,
+    saves: visibleSaves,
     startSave,
     retrySave,
     dismissSave,

@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as convexReact from "convex/react";
+import { ConvexError } from "convex/values";
 
 import { tripcastApi } from "../convex/tripcastApi";
 import type { CurrentTrip } from "../convex/tripcastApi";
@@ -11,6 +12,8 @@ import { BackgroundSaveProvider, isUnplacedSave, useBackgroundSave } from "./Bac
 import { TripContextTestProvider } from "./TripContextProvider";
 import { setNativePublishingTags } from "../native/nativePublishingSignal";
 import { prepareUploadedReplayImage } from "../features/journal/replayImagePreparation";
+import { uploadStoryImage } from "../features/journal/storyImageUpload";
+import { savePendingSave } from "../lib/idb";
 
 // A developer's .env.local may turn on the provider's latency and failure simulation; tests need it off.
 vi.hoisted(() => {
@@ -465,5 +468,244 @@ describe("deleted-trip notices survive a reload (W11A review)", () => {
     );
     await act(async () => {});
     expect(noticeCount()).toBe(0);
+  });
+});
+
+describe("BackgroundSaveProvider failures and retries", () => {
+  const photo = () => ({ file: new File(["x"], "p.jpg", { type: "image/jpeg" }), width: 10, height: 20 });
+  const STATE = () => screen.getByTestId("state").textContent ?? "";
+  const MISSION = { ...DATA, missionId: "m1", prefill: { completeMission: true } };
+
+  // Moves the clock in 1 s steps, the size of the provider's own retry timer, letting each retry settle.
+  async function advance(ms: number) {
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("does not retry a save the server refused, nor upload its photo again (#292)", async () => {
+    completeMission.mockRejectedValue(new ConvexError("Only in-progress missions can be completed as a story."));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(MISSION, photo());
+    });
+    await advance(60 * 60 * 1000);
+    expect(vi.mocked(uploadStoryImage)).toHaveBeenCalledTimes(1);
+    expect(completeMission).toHaveBeenCalledTimes(1);
+    expect(STATE()).toContain(":failed:");
+  });
+
+  it("sends a refused save again when the Traveler taps Retry, with a fresh round of attempts", async () => {
+    completeMission.mockRejectedValueOnce(new ConvexError("Only in-progress missions can be completed as a story."));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(MISSION);
+    });
+    await advance(5000);
+    expect(completeMission).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await api.retrySave(api.saves[0].id);
+    });
+    expect(completeMission).toHaveBeenCalledTimes(2);
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it("a refused save that is retried by hand and then lands but fails to link is no longer marked refused", async () => {
+    completeMission.mockRejectedValueOnce(new ConvexError("Only in-progress missions can be completed as a story."));
+    updateTransaction.mockRejectedValue(new Error("Network request failed"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave({ ...MISSION, stagedTransactionIds: ["tx-1"] });
+    });
+    expect(store.get(api.saves[0].id)?.rejected).toBe(true);
+    await act(async () => {
+      await api.retrySave(api.saves[0].id);
+    });
+    expect(api.saves[0].status).toBe("link-failed");
+    expect(store.get(api.saves[0].id)?.rejected).toBe(false);
+    // It is the Traveler's save to relink, and a fresh round starts when the device comes back online.
+    const before = updateTransaction.mock.calls.length;
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    // Well inside the 4 s the failed link had scheduled: it is the online event that brought the retry forward.
+    await advance(2000);
+    expect(updateTransaction.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("retries a network failure at most 12 times with growing delays, and uploads the photo once", async () => {
+    addCheckpoint.mockRejectedValue(new Error("Network request failed"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA, photo());
+    });
+    expect(addCheckpoint).toHaveBeenCalledTimes(1);
+    await advance(3000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(1); // the first retry is due after 4 s
+    await advance(2000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+    await advance(60 * 60 * 1000);
+    // The first attempt plus 12 automatic ones, then it waits for the Traveler.
+    expect(addCheckpoint).toHaveBeenCalledTimes(13);
+    expect(vi.mocked(uploadStoryImage)).toHaveBeenCalledTimes(1);
+    expect(sentArgs().every((args) => args.imageId === "img-1" && args.imageWidth === 10)).toBe(true);
+  });
+
+  it("retries the save when the server only rate-limited it", async () => {
+    addCheckpoint.mockRejectedValueOnce(new ConvexError("Too many checkpoints added too quickly. Try again in a minute."));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+    });
+    await advance(5000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it("uploads the photo again only when the server refuses the stored one", async () => {
+    addCheckpoint.mockRejectedValueOnce(new ConvexError("Story image not found."));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA, photo());
+    });
+    await advance(5000);
+    expect(vi.mocked(uploadStoryImage)).toHaveBeenCalledTimes(2);
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips a due retry while offline without counting it, and tries again when the device comes back online", async () => {
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    addCheckpoint.mockRejectedValueOnce(new Error("Network request failed"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA, photo());
+    });
+    onLine.mockReturnValue(false);
+    await advance(60 * 60 * 1000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(1);
+    expect(store.get(api.saves[0].id)?.retryCount).toBe(1);
+    onLine.mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(uploadStoryImage)).toHaveBeenCalledTimes(1);
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it("starts a fresh round when the device comes back online or the Traveler taps Retry, after the attempts ran out", async () => {
+    addCheckpoint.mockRejectedValue(new Error("Network request failed"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+    });
+    await advance(60 * 60 * 1000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(13);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await advance(60 * 60 * 1000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(26);
+
+    await act(async () => {
+      await api.retrySave(api.saves[0].id);
+    });
+    await advance(60 * 60 * 1000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(39);
+  });
+
+  it("starts a fresh round of attempts at launch for a save that ran out of them", async () => {
+    seed({ id: "tired", status: "failed", error: "Network request failed", retryCount: 13, tripId: "trip-current" });
+    await mount(onCurrent);
+    await advance(1000);
+    expect(addCheckpoint).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a refused save alone at launch", async () => {
+    seed({ id: "refused", status: "failed", error: "No.", retryCount: 1, rejected: true, tripId: "trip-current" });
+    await mount(onCurrent);
+    await advance(60 * 1000);
+    expect(addCheckpoint).not.toHaveBeenCalled();
+  });
+
+  it("sends the save even when the device cannot store it, and says it will not survive a restart (#293)", async () => {
+    vi.mocked(savePendingSave).mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    await mount(onCurrent);
+    let id = "";
+    await act(async () => {
+      id = await api.startSave(DATA);
+    });
+    expect(addCheckpoint).toHaveBeenCalledTimes(1);
+    expect(api.saves).toHaveLength(0);
+    expect(id).not.toBe("");
+  });
+
+  it("marks a save the device could not store while it is still waiting to be sent", async () => {
+    vi.mocked(savePendingSave).mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    let release: (id: string) => void = () => {};
+    addCheckpoint.mockImplementationOnce(() => new Promise<string>((resolve) => { release = resolve; }));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+    });
+    expect(api.saves[0].notStored).toBe(true);
+    await act(async () => release("cp-1"));
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it("keeps a failed save on screen when storing it fails, so the Traveler can retry it", async () => {
+    vi.mocked(savePendingSave).mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    addCheckpoint.mockRejectedValueOnce(new ConvexError("Nope."));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+    });
+    expect(api.saves[0]).toMatchObject({ status: "failed", notStored: true });
+    await act(async () => {
+      await api.retrySave(api.saves[0].id);
+    });
+    expect(addCheckpoint).toHaveBeenCalledTimes(2);
+    expect(api.saves).toHaveLength(0);
+  });
+
+  it("sends the size, time and Traveler State of a Mission written up as a Story (backend #159)", async () => {
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave({
+        ...MISSION,
+        imageSize: "large",
+        happenedAt: 1000,
+        moodValue: "great",
+        energyLevel: "high",
+        stomachLevel: "full",
+        stressLevel: "low",
+        schedulePressureLevel: "relaxed",
+        statusNote: "tired but happy",
+      });
+    });
+    expect(completeMission).toHaveBeenCalledTimes(1);
+    expect(completeMission.mock.calls[0][0]).toMatchObject({
+      imageSize: "large",
+      happenedAt: 1000,
+      moodValue: "great",
+      energyLevel: "high",
+      stomachLevel: "full",
+      stressLevel: "low",
+      schedulePressureLevel: "relaxed",
+      statusNote: "tired but happy",
+    });
   });
 });

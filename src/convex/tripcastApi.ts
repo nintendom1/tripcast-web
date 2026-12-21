@@ -1857,6 +1857,8 @@ export type AgentWriteAction = AgentActionFields & {
   tripId: string | null;
   tripTitle: string | null;
   resultId: string;
+  /** Set only by `focus_map`: where the agent asked the app to look. */
+  target?: { lat: number; lon: number; zoom?: number };
 };
 
 export type AgentAction = AgentWriteAction | (AgentActionFields & { kind: "reuse_disconnect" });
@@ -2391,6 +2393,16 @@ export const tripcastApi = {
         imageSize?: StoryImageSize;
         transaction?: TransactionInlineInput;
         awardBadgeType?: BadgeType;
+        happenedAt?: number;
+        moodValue?: TravelerMoodValue;
+        energyLevel?: TravelerEnergyLevel;
+        energyScore?: number;
+        stomachLevel?: TravelerStomachLevel;
+        stomachScore?: number;
+        stressLevel?: TravelerStressLevel;
+        stressScore?: number;
+        schedulePressureLevel?: TravelerSchedulePressureLevel;
+        statusNote?: string;
         tripId?: string;
       },
       string
