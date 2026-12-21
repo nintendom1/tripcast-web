@@ -95,7 +95,8 @@ describe("Dock safe-area CSS", () => {
 
   it("stops bottom sheets above the Dock and inside the side insets", () => {
     const sheet = rule(".sheet-bottom");
-    expect(sheet).toContain("bottom: var(--dock-clearance)");
+    expect(sheet).toContain("bottom: var(--sheet-bottom-clearance)");
+    expect(css).toMatch(/--sheet-bottom-clearance: var\(--dock-clearance\)/);
     expect(sheet).toContain("var(--safe-left)");
     expect(sheet).toContain("var(--safe-right)");
   });

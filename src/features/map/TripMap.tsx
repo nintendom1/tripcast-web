@@ -6444,7 +6444,7 @@ export default function TripMap({
       {/* Calibration indicator — signals that map sheets won't dismiss on map interaction */}
       {calibration ? (
         <div
-          className="pointer-events-none absolute left-3 top-12 z-[3] flex items-center gap-1.5 rounded-full bg-[var(--flag)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-on-dark)] shadow-[var(--shadow-card)]"
+          className="pointer-events-none absolute left-[calc(var(--safe-left)+0.75rem)] top-12 z-[3] flex items-center gap-1.5 rounded-full bg-[var(--flag)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-on-dark)] shadow-[var(--shadow-card)]"
           role="status"
         >
           <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
@@ -6453,13 +6453,13 @@ export default function TripMap({
       ) : null}
 
       {/* Map utility — center on traveler (replaces the LocateFixed FAB) */}
-      <div className="absolute bottom-[118px] left-1/2 z-[2] -translate-x-1/2 flex flex-col items-center gap-2">
+      <div className="absolute bottom-[var(--map-utility-bottom)] left-1/2 z-[2] -translate-x-1/2 flex flex-col items-center gap-2">
         <BackgroundSaveRetryToast onRetry={handleRetrySave} />
         <BackgroundUploadBar />
       </div>
 
       <MapCenterButton
-        className="absolute bottom-[118px] right-3 z-[2]"
+        className="absolute bottom-[var(--map-utility-bottom)] right-[calc(var(--safe-right)+0.75rem)] z-[2]"
         active={isFollowing}
         onClick={handleCenterLocation}
       />
