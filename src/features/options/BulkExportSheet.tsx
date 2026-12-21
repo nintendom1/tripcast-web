@@ -113,6 +113,27 @@ async function runWithLimit<T, R>(
   return results;
 }
 
+/**
+ * The picked day `YYYY-MM-DD` as local date parts. Never `new Date("YYYY-MM-DD")`: that is
+ * midnight UTC, which is a different day for a device in another time zone.
+ */
+function pickedDay(value: string): [number, number, number] | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+/** 00:00:00.000 of the picked day on the device's clock. */
+function localDayStartMs(value: string): number | undefined {
+  const day = pickedDay(value);
+  return day ? new Date(day[0], day[1] - 1, day[2]).getTime() : undefined;
+}
+
+/** The last millisecond of the picked day: the next local midnight minus 1 ms (also right on a 23 or 25 hour day). */
+function localDayEndMs(value: string): number | undefined {
+  const day = pickedDay(value);
+  return day ? new Date(day[0], day[1] - 1, day[2] + 1).getTime() - 1 : undefined;
+}
+
 function getExtensionForMime(mime: PhotoCompanionContentType): string {
   return PHOTO_MIME_EXTENSIONS[mime][0];
 }
@@ -216,8 +237,10 @@ function BulkExportBody({
   const log = useDebugLogger("BulkExportSheet", "src/features/options/BulkExportSheet.tsx");
   const dateInputStyle = { colorScheme: resolvedTheme === "constellation" ? "dark" : "light" } as const;
 
-  const startMs = startDate ? new Date(startDate).getTime() : undefined;
-  const endMs = endDate ? new Date(endDate).getTime() + 86399999 : undefined;
+  // The typed dates stay in state, so they return if the Traveler switches back to Custom Range,
+  // but "Export All" never applies them. The picked days are days on the device's clock.
+  const startMs = range === "custom" && startDate ? localDayStartMs(startDate) : undefined;
+  const endMs = range === "custom" && endDate ? localDayEndMs(endDate) : undefined;
 
   // Photo ZIP State
   const convex = tripClient;
