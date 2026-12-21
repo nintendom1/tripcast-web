@@ -17,6 +17,22 @@ import {
 } from "./nativeDockFlag";
 
 const DEBOUNCE_MS = 40;
+const HIDE_ATTEMPTS = 4;
+const HIDE_RETRY_MS = 250;
+
+/**
+ * Hide the native bar, retrying when the call fails or says it is still showing, so a bar that stays up beside the
+ * HTML Dock (dead actions) cannot outlive a transient bridge failure. Never throws, never loops forever.
+ */
+function hideNativeDock(model: DockModel, attempt = 1): void {
+  const retry = () => {
+    if (attempt < HIDE_ATTEMPTS) setTimeout(() => hideNativeDock(model, attempt + 1), HIDE_RETRY_MS * attempt);
+  };
+  NativeDock.setModel({ ...model, visible: false }).then(
+    (res) => (res && res.applied === false ? retry() : undefined),
+    retry,
+  );
+}
 
 // A plugin call failed: the HTML Dock is used for the rest of the session.
 let nativeDockFailed = false;
@@ -33,6 +49,8 @@ export interface NativeDockEligibility {
   verticalBarEdge: "left" | "right" | null;
   viewportHeight: number;
   failed: boolean;
+  /** Book and laptop poses use the HTML Dock: the fold layouts place it and its add menu; the native bar is not pose-aware. */
+  pose?: string;
 }
 
 export function isNativeDockEligible(c: NativeDockEligibility): boolean {
@@ -42,6 +60,8 @@ export function isNativeDockEligible(c: NativeDockEligibility): boolean {
     !c.overridden &&
     c.verticalBarEdge !== null &&
     c.viewportHeight >= NATIVE_DOCK_MIN_HEIGHT &&
+    c.pose !== "book" &&
+    c.pose !== "laptop" &&
     !c.failed
   );
 }
@@ -110,6 +130,7 @@ export function useNativeDock({ visible, onSelect, onAdd, ...modelProps }: UseNa
     verticalBarEdge: layout.verticalBarEdge,
     viewportHeight,
     failed,
+    pose: layout.pose,
   });
 
   const model = buildDockModel({ ...modelProps, visible: visible && !keyboardOpen });
@@ -149,7 +170,7 @@ export function useNativeDock({ visible, onSelect, onAdd, ...modelProps }: UseNa
       setReady(false);
       if (sentKey.current !== null) {
         sentKey.current = null;
-        void NativeDock.setModel({ ...modelRef.current, visible: false }).catch(() => undefined);
+        hideNativeDock(modelRef.current);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
