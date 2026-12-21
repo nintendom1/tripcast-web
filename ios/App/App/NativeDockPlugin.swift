@@ -17,22 +17,26 @@ public final class NativeDockPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static let log = Logger(subsystem: "com.tripcast.app.dock", category: "dock")
 
-    private var pending: NativeDockModel?
+    private var pending = NativeDockCoalescer<CAPPluginCall>()
     private var applyScheduled = false
     private var applied: NativeDockModel?
 
     @objc func setModel(_ call: CAPPluginCall) {
         let model = NativeDockModel(dictionary: call.options as? [String: Any] ?? [:])
+        // Settled by `applyPending` after the apply ran: resolve `{ applied }`, or reject when there is no host.
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.enqueue(model) }
+            MainActor.assumeIsolated {
+                guard let self else { return call.reject(NativeDockAck.noHostMessage) }
+                self.enqueue(model, call: call)
+            }
         }
-        call.resolve()
     }
 
     @objc func getFrame(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                call.resolve(self?.currentFrame() ?? ["x": 0, "y": 0, "width": 0, "height": 0, "edge": "bottom"])
+                guard let frame = self?.currentFrame() else { return call.reject(NativeDockAck.noHostMessage) }
+                call.resolve(frame)
             }
         }
     }
@@ -43,13 +47,13 @@ public final class NativeDockPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let json = ProcessInfo.processInfo.environment["NATIVE_DOCK_DEBUG_MODEL"],
               let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
               let dictionary = object as? [String: Any] else { return }
-        enqueue(NativeDockModel(dictionary: dictionary))
+        enqueue(NativeDockModel(dictionary: dictionary), call: nil)
     }
     #endif
 
     // Latest wins: rapid setModel calls collapse into one apply on the next main-queue turn.
-    @MainActor private func enqueue(_ model: NativeDockModel) {
-        pending = model
+    @MainActor private func enqueue(_ model: NativeDockModel, call: CAPPluginCall?) {
+        pending.add(model, call: call)
         guard !applyScheduled else { return }
         applyScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -59,10 +63,10 @@ public final class NativeDockPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @MainActor private func applyPending() {
         applyScheduled = false
-        guard let model = pending else { return }
-        pending = nil
+        guard let (model, calls) = pending.drain() else { return }
         guard let controller = bridge?.viewController, let nav = controller.navigationController else {
-            Self.log.error("no navigation controller; model ignored")
+            Self.log.error("no navigation controller; model rejected")
+            for call in calls { call.reject(NativeDockAck.noHostMessage) }
             return
         }
         let previous = applied
@@ -74,6 +78,14 @@ public final class NativeDockPlugin: CAPPlugin, CAPBridgedPlugin {
         if previous?.visible != model.visible, nav.isToolbarHidden == model.visible {
             // Animate only once a model has been shown before, never on the very first application.
             nav.setToolbarHidden(!model.visible, animated: previous != nil)
+        }
+        let ack = NativeDockAck.outcome(hostAvailable: true, modelVisible: model.visible,
+                                        toolbarVisible: !nav.isToolbarHidden)
+        for call in calls {
+            switch ack {
+            case .resolve(let applied): call.resolve(["applied": applied])
+            case .reject(let message): call.reject(message)
+            }
         }
     }
 
@@ -127,10 +139,10 @@ public final class NativeDockPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - Frame
 
-    /// Occupied strip in the web view's CSS coordinate space (see `NativeDockMapping.frame`). Zero size while hidden.
-    @MainActor private func currentFrame() -> [String: Any] {
+    /// Occupied strip in the web view's CSS coordinate space (see `NativeDockMapping.frame`). Zero size while hidden; nil (rejected) with no host.
+    @MainActor private func currentFrame() -> [String: Any]? {
         let hidden: [String: Any] = ["x": 0, "y": 0, "width": 0, "height": 0, "edge": "bottom"]
-        guard let controller = bridge?.viewController, let nav = controller.navigationController else { return hidden }
+        guard let controller = bridge?.viewController, let nav = controller.navigationController else { return nil }
         let edge = Self.edge(of: controller.view)
         guard !nav.isToolbarHidden else { return hidden.merging(["edge": edge]) { _, new in new } }
         let view = controller.view!

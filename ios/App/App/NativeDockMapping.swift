@@ -145,3 +145,38 @@ enum NativeDockMapping {
         }
     }
 }
+
+/// Outcome of one `setModel` call, decided after the main-thread apply ran.
+enum NativeDockAck: Equatable {
+    /// Resolve with `{ applied }`: true when the toolbar visibility now equals the model's `visible`.
+    case resolve(applied: Bool)
+    /// Reject: there is no host to show the bar, so the web must keep its HTML Dock.
+    case reject(message: String)
+
+    static let noHostMessage = "Native Dock unavailable: no navigation controller"
+
+    static func outcome(hostAvailable: Bool, modelVisible: Bool, toolbarVisible: Bool) -> NativeDockAck {
+        guard hostAvailable else { return .reject(message: noHostMessage) }
+        return .resolve(applied: toolbarVisible == modelVisible)
+    }
+}
+
+/// Calls waiting for one coalesced apply: latest model wins, every call is settled exactly once.
+struct NativeDockCoalescer<Call> {
+    private(set) var model: NativeDockModel?
+    private var calls: [Call] = []
+
+    mutating func add(_ model: NativeDockModel, call: Call?) {
+        self.model = model
+        if let call { calls.append(call) }
+    }
+
+    /// Hands back the latest model and every waiting call, leaving the coalescer empty.
+    mutating func drain() -> (model: NativeDockModel, calls: [Call])? {
+        guard let model else { return nil }
+        let out = (model: model, calls: calls)
+        self.model = nil
+        calls = []
+        return out
+    }
+}
