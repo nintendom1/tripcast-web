@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { travelerFollowingCurrent, travelerViewingPrivately } from "../../test/renderWithTrip";
@@ -114,5 +114,58 @@ describe("BulkExportSheet with a viewed trip", () => {
       expect(screen.queryByRole("button", { name: /from / })).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("BulkExportSheet date range", () => {
+  const range = () => live("bulkImport:travelerExportTripData").at(-1)?.args as { startMs?: number; endMs?: number };
+  const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("Export All sends no dates after a custom date was typed and the range switched back", async () => {
+    const user = userEvent.setup();
+    render(<TripContextTestProvider value={privately}>{sheet(true)}</TripContextTestProvider>);
+    await user.click(await screen.findByRole("button", { name: "Custom Range" }));
+    pick("Start Date", "2026-03-05");
+    pick("End Date", "2026-03-06");
+    await waitFor(() => expect(range().startMs).toBeDefined());
+    await user.click(screen.getByRole("button", { name: "Export All" }));
+    await waitFor(() => expect(range().startMs).toBeUndefined());
+    expect(range().endMs).toBeUndefined();
+    // The typed dates return when the Traveler goes back to Custom Range.
+    await user.click(screen.getByRole("button", { name: "Custom Range" }));
+    expect(screen.getByLabelText("Start Date")).toHaveValue("2026-03-05");
+    await waitFor(() => expect(range().startMs).toBeDefined());
+  });
+
+  // A zone far from UTC, set here because CI runs in UTC, where the old UTC arithmetic gave the same answer.
+  const previousTz = process.env.TZ;
+  afterEach(() => {
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  });
+
+  it.each(["Asia/Tokyo", "America/Los_Angeles"])("a custom day runs from local midnight to local 23:59:59.999 in %s", async (zone) => {
+    process.env.TZ = zone;
+    const user = userEvent.setup();
+    render(<TripContextTestProvider value={privately}>{sheet(true)}</TripContextTestProvider>);
+    await user.click(await screen.findByRole("button", { name: "Custom Range" }));
+    pick("Start Date", "2026-03-05");
+    pick("End Date", "2026-03-05");
+    await waitFor(() => expect(range().endMs).toBeDefined());
+    const start = new Date(range().startMs!);
+    const end = new Date(range().endMs!);
+    expect([start.getFullYear(), start.getMonth(), start.getDate()]).toEqual([2026, 2, 5]);
+    expect([start.getHours(), start.getMinutes(), start.getSeconds(), start.getMilliseconds()]).toEqual([0, 0, 0, 0]);
+    expect([end.getFullYear(), end.getMonth(), end.getDate()]).toEqual([2026, 2, 5]);
+    expect([end.getHours(), end.getMinutes(), end.getSeconds(), end.getMilliseconds()]).toEqual([23, 59, 59, 999]);
+  });
+
+  it("sends only the bound that was picked", async () => {
+    const user = userEvent.setup();
+    render(<TripContextTestProvider value={privately}>{sheet(true)}</TripContextTestProvider>);
+    await user.click(await screen.findByRole("button", { name: "Custom Range" }));
+    pick("End Date", "2026-03-05");
+    await waitFor(() => expect(range().endMs).toBeDefined());
+    expect(range().startMs).toBeUndefined();
   });
 });
