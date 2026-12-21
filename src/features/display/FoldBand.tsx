@@ -1,6 +1,12 @@
-/** Dev-only overlay that paints the fold band (see foldPoses.css). Hidden unless `?foldBand=1` is in the URL,
- * `<html data-fold-band>` is set, or `force` is passed (Storybook). Only visible in book/laptop pose. */
-export function isFoldBandEnabled(search: string, root: Pick<HTMLElement, "hasAttribute">): boolean {
+/** Dev-only overlay that paints the fold band (see foldPoses.css). URL/attribute activation (`?foldBand=1`,
+ * `<html data-fold-band>`) works only in development builds; production ignores both. `force` (Storybook) always
+ * shows it. Only visible in book/laptop pose. */
+export function isFoldBandEnabled(
+  search: string,
+  root: Pick<HTMLElement, "hasAttribute">,
+  dev: boolean = import.meta.env.DEV,
+): boolean {
+  if (!dev) return false;
   return new URLSearchParams(search).get("foldBand") === "1" || root.hasAttribute("data-fold-band");
 }
 

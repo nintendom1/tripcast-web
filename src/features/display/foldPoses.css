@@ -16,7 +16,7 @@
      --fp-hud-left: 0px;  --fp-hud-right: calc(100vw - var(--fp-fold-left));
 
    Hooks: components carry data-fold-segment="sheet-bottom|sheet-top|sheet-side|toast-map|toast-agent|poi|
-   replay-hud|diagnostics|dialog|dialog-frame" (plus class .fold-error-bottom, .sheet-backdrop-bottom). Rules
+   replay-hud|diagnostics|dialog|dialog-frame|fan-menu" (plus class .fold-error-bottom, .sheet-backdrop-bottom). Rules
    select only these hooks, never Tailwind class substrings. Rule: nothing interactive sits on the fold band;
    only the map and full-screen blocking backdrops may cross it. */
 
@@ -136,6 +136,20 @@ html[data-pose="laptop"] [data-fold-segment="poi"] {
 html[data-pose="laptop"] [data-fold-segment="diagnostics"],
 html[data-pose="laptop"] .fold-error-bottom {
   max-height: max(0px, calc(100dvh - var(--fp-bottom) - 8px));
+}
+
+/* ---------- Dock add-menu (FanMenu, data-fold-segment="fan-menu") ----------
+   Absolute in the map section (full viewport width), bottom-anchored above the Dock. Book: centred on the HUD half
+   (the Dock's centre), not on 50vw (the fold). Laptop: bounded to the bottom segment, scrolls if it cannot fit.
+   Native Dock merge note: when <html data-native-dock="true"> the native Dock passes FanMenu an inline style anchor
+   (fanMenuAnchor.ts); inline style already beats these rules. Any class-based override must use a selector of equal
+   or higher specificity placed after these, e.g. html[data-native-dock="true"] [data-fold-segment="fan-menu"]. */
+html[data-pose="book"] [data-fold-segment="fan-menu"] {
+  left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+}
+html[data-pose="laptop"] [data-fold-segment="fan-menu"] {
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - var(--dock-clearance) - 16px));
+  overflow-y: auto;
 }
 
 /* ---------- Dev fold band (FoldBand.tsx; hidden unless ?foldBand=1 or data-fold-band) ---------- */

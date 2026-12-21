@@ -55,6 +55,13 @@ describe("fold pose CSS", () => {
     expect(rule('html[data-pose="book"] [data-fold-segment="toast-map"]')).toContain("var(--fp-hud-left)");
   });
 
+  it("fan menu: centred on the HUD half in book, bounded to the bottom segment in laptop", () => {
+    expect(rule('html[data-pose="book"] [data-fold-segment="fan-menu"]')).toContain("var(--fp-hud-left)");
+    const laptop = rule('html[data-pose="laptop"] [data-fold-segment="fan-menu"]');
+    expect(laptop).toContain("var(--fp-bottom)");
+    expect(laptop).toContain("overflow-y: auto");
+  });
+
   it("falls back to a 40px band at the viewport middle when the fold rect is missing", () => {
     const vars = rules.find((r) => r.selectors.length === 2 && r.body.includes("--fp-fold-left"))?.body ?? "";
     expect(vars).toContain("var(--fold-left, calc(50vw - 20px))");
@@ -65,10 +72,17 @@ describe("fold pose CSS", () => {
 });
 
 describe("FoldBand", () => {
+  it("ignores ?foldBand=1 and data-fold-band outside development", () => {
+    document.documentElement.setAttribute("data-fold-band", "");
+    expect(isFoldBandEnabled("?foldBand=1", document.documentElement, false)).toBe(false);
+    expect(isFoldBandEnabled("", document.documentElement, false)).toBe(false);
+    document.documentElement.removeAttribute("data-fold-band");
+  });
+
   it("is hidden by default and enabled by ?foldBand=1, data-fold-band or force", () => {
-    expect(isFoldBandEnabled("", document.documentElement)).toBe(false);
-    expect(isFoldBandEnabled("?foldBand=1", document.documentElement)).toBe(true);
-    expect(isFoldBandEnabled("?foldBand=0", document.documentElement)).toBe(false);
+    expect(isFoldBandEnabled("", document.documentElement, true)).toBe(false);
+    expect(isFoldBandEnabled("?foldBand=1", document.documentElement, true)).toBe(true);
+    expect(isFoldBandEnabled("?foldBand=0", document.documentElement, true)).toBe(false);
     const { container, rerender } = render(<FoldBand />);
     expect(container).toBeEmptyDOMElement();
     rerender(<FoldBand force />);

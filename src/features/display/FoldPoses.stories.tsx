@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Sheet, SheetBody, SheetContent, SheetTitle } from "../../components/ui/sheet";
 import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { Dock } from "../hud/Dock";
+import { FanMenu } from "../hud/FanMenu";
 import { TopBar } from "../hud/TopBar";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import ReplayPoiCard from "../map/ReplayPoiCard";
@@ -17,7 +18,8 @@ type Overlay =
   | "replay-hud"
   | "toast-agent"
   | "error-bottom"
-  | "dialog-frame";
+  | "dialog-frame"
+  | "fan-menu";
 
 const noop = () => {};
 
@@ -43,6 +45,7 @@ function MapOverlay({ overlay }: { overlay: Overlay }) {
         <button type="button" className="min-h-11">Retry</button>
       </div>
     );
+  if (overlay === "fan-menu") return <FanMenu open onClose={noop} onPick={noop} />;
   return null;
 }
 
@@ -178,3 +181,5 @@ export const OverlayLaptopReplayHud: StoryObj = { render: () => <Scene pose="lap
 export const OverlayLaptopToastAgent: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="toast-agent" /> };
 export const OverlayLaptopErrorBottom: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="error-bottom" /> };
 export const OverlayLaptopDialogFrame: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="dialog-frame" /> };
+export const OverlayBookFanMenu: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="fan-menu" /> };
+export const OverlayLaptopFanMenu: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="fan-menu" /> };
