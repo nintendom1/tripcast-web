@@ -26,6 +26,8 @@ struct DisplayLayoutInputs: Equatable {
     var foldRect: DisplayLayoutRect?
     var verticalBarEdge: String?
     var safeInsets: DisplayLayoutInsets?
+    /// Window wider than tall. Only used to guess the fold orientation while a partial hinge has no fold rect yet.
+    var windowIsLandscape = false
 }
 
 struct DisplayLayoutState: Equatable {
@@ -42,18 +44,22 @@ struct DisplayLayoutState: Equatable {
     ///   status open                           -> "flat"
     ///   partial, fold rect taller than wide   -> "book"   (vertical fold line, two side-by-side halves)
     ///   partial, fold rect wider than tall    -> "laptop" (horizontal fold line, halves stacked)
-    ///   partial, no fold rect or square rect  -> "unknown"
-    ///   status unknown                        -> "unknown"
+    ///   partial, no fold rect (yet)           -> "book" when the window is landscape, else "laptop"
+    ///   partial, square rect                  -> same window-shape guess
+    ///   status unknown                        -> "unknown" (hinge data truly missing)
+    /// The pose is a pure function of hinge status (+ fold region), so it can never read "closed" while the
+    /// status is partial/open, or "unknown" while the hinge reports a status.
     /// "tent" is never produced: the SDK does not document how the angle reads past flat, so it is not guessed.
-    static func pose(status: String, foldRect: DisplayLayoutRect?) -> String {
+    static func pose(status: String, foldRect: DisplayLayoutRect?, windowIsLandscape: Bool = false) -> String {
         switch status {
         case "closed": return "closed"
         case "open": return "flat"
         case "partial":
-            guard let rect = foldRect else { return "unknown" }
-            if rect.height > rect.width { return "book" }
-            if rect.width > rect.height { return "laptop" }
-            return "unknown"
+            if let rect = foldRect {
+                if rect.height > rect.width { return "book" }
+                if rect.width > rect.height { return "laptop" }
+            }
+            return windowIsLandscape ? "book" : "laptop"
         default: return "unknown"
         }
     }
@@ -63,12 +69,15 @@ struct DisplayLayoutState: Equatable {
     init(_ input: DisplayLayoutInputs) {
         split = input.split
         hingeStatus = input.hingeStatus
-        // Radians -> whole degrees, so a fold animation does not emit one event per fraction of a degree.
+        // Radians -> whole degrees. For effects only: it may drift while folding, and callers must not
+        // derive layout from it (use `pose` / `hingeStatus`). The settler also suppresses mid-fold churn.
         hingeAngle = input.hingeAngleRadians.map { ($0 * 180 / Double.pi).rounded() }
         foldRect = input.foldRect
         verticalBarEdge = input.verticalBarEdge
         safeInsets = input.safeInsets
-        pose = DisplayLayoutState.pose(status: input.hingeStatus, foldRect: input.foldRect)
+        pose = DisplayLayoutState.pose(
+            status: input.hingeStatus, foldRect: input.foldRect, windowIsLandscape: input.windowIsLandscape
+        )
     }
 
     var dictionary: [String: Any] {
@@ -92,6 +101,53 @@ struct DisplayLayoutState: Equatable {
     }
 }
 
+// MARK: - Settling (pure; injectable clock)
+
+/// Coalesces every layout trigger (hinge update, trait change, safe-area change, layout pass, scene resize)
+/// into a single emission once triggers have been quiet for `quietPeriod`. The state is read at emission
+/// time via `read`, never captured at the trigger, so a fold/rotate never publishes a mid-transition mix.
+struct DisplayLayoutSettler {
+    /// Quiet period before a burst of triggers is published. 200 ms was not enough in the simulator: after a
+    /// fold the safe-area inset and bar edge lag the hinge update by ~0.8 s (measured), so 1.0 s covers it.
+    /// Layout changes are published about a second after the fold settles, which matches the fold animation.
+    static let defaultQuietPeriod: TimeInterval = 1.0
+
+    let quietPeriod: TimeInterval
+    private(set) var lastSent: DisplayLayoutState?
+    private(set) var dueAt: TimeInterval?
+
+    init(quietPeriod: TimeInterval = DisplayLayoutSettler.defaultQuietPeriod) {
+        self.quietPeriod = quietPeriod
+    }
+
+    /// Records a trigger at `now`; each trigger pushes the deadline out. Returns the new deadline.
+    @discardableResult
+    mutating func trigger(now: TimeInterval) -> TimeInterval {
+        let deadline = now + quietPeriod
+        dueAt = deadline
+        return deadline
+    }
+
+    /// Publishes only when the quiet period has elapsed and the state changed since the last emission.
+    /// Returns the state to emit, or nil. Not due yet: leaves the deadline in place.
+    mutating func settle(now: TimeInterval, read: () -> DisplayLayoutState) -> DisplayLayoutState? {
+        guard let due = dueAt, now >= due else { return nil }
+        return flush(read: read)
+    }
+
+    /// Settles immediately (launch, getLayout, tests).
+    mutating func flush(read: () -> DisplayLayoutState) -> DisplayLayoutState? {
+        dueAt = nil
+        let state = read()
+        guard state != lastSent else { return nil }
+        lastSent = state
+        return state
+    }
+
+    /// `getLayout()` answered with this state, so a following identical settle is not re-emitted.
+    mutating func markSent(_ state: DisplayLayoutState) { lastSent = state }
+}
+
 // MARK: - Plugin
 
 @objc(DisplayLayoutPlugin)
@@ -104,8 +160,8 @@ public final class DisplayLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static let log = Logger(subsystem: "com.tripcast.app.layout", category: "layout")
 
-    private var lastSent: DisplayLayoutState?
-    private var refreshScheduled = false
+    private var settler = DisplayLayoutSettler()
+    private var settleWork: DispatchWorkItem?
     private var hingeStatus = "unknown"
     private var hingeAngleRadians: Double?
     private var hingeInteraction: UIInteraction?
@@ -122,27 +178,42 @@ public final class DisplayLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             MainActor.assumeIsolated {
                 guard let self else { return call.resolve(DisplayLayoutState().dictionary) }
                 let state = self.currentState()
-                self.lastSent = state
+                self.settler.markSent(state)
                 call.resolve(state.dictionary)
             }
         }
     }
 
-    /// Called by BridgeViewController on safe-area and layout changes. Coalesced to once per run-loop turn.
+    /// Called by BridgeViewController, hinge and trait callbacks. Cheap: records a trigger and (re)arms one timer.
+    /// The state is read when the timer fires after the quiet period, not here.
     @MainActor func requestRefresh() {
-        guard !refreshScheduled else { return }
-        refreshScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.refreshScheduled = false
-                let state = self.currentState()
-                guard state != self.lastSent else { return }
-                self.lastSent = state
-                Self.log.debug("layout \(String(describing: state.dictionary), privacy: .public)")
-                self.notifyListeners("layoutChange", data: state.dictionary)
-            }
+        let deadline = settler.trigger(now: ProcessInfo.processInfo.systemUptime)
+        guard settleWork == nil else { return }
+        scheduleSettle(at: deadline)
+    }
+
+    @MainActor private func scheduleSettle(at deadline: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.settleFired() }
         }
+        settleWork = work
+        let delay = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    @MainActor private func settleFired() {
+        settleWork = nil
+        if let due = settler.dueAt, ProcessInfo.processInfo.systemUptime < due {
+            scheduleSettle(at: due)  // a newer trigger pushed the deadline out
+            return
+        }
+        emit(settler.flush { currentState() })
+    }
+
+    @MainActor private func emit(_ state: DisplayLayoutState?) {
+        guard let state else { return }
+        Self.log.debug("layout \(String(describing: state.dictionary), privacy: .public)")
+        notifyListeners("layoutChange", data: state.dictionary)
     }
 
     @MainActor private func startObserving() {
@@ -166,7 +237,10 @@ public final class DisplayLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
                 self?.requestRefresh()
             }
         }
-        requestRefresh()
+        // Launch state: published once, immediately, and also available through getLayout().
+        settleWork?.cancel()
+        settleWork = nil
+        emit(settler.flush { currentState() })
     }
 
     @available(iOS 27.1, *)
@@ -188,6 +262,7 @@ public final class DisplayLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
             let window = scene.coordinateSpace.bounds.size
             let screen = scene.screen.bounds.size
             input.split = (screen.width - window.width) > 2 || (screen.height - window.height) > 2
+            input.windowIsLandscape = window.width > window.height
         }
         let insets = (webView.superview ?? view).safeAreaInsets
         input.safeInsets = DisplayLayoutInsets(

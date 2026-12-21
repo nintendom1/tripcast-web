@@ -1,9 +1,25 @@
 import UIKit
 import Capacitor
 
-/// One source of truth for "is the app in the foreground", read from the window scene.
-/// Falls back to the application state only before any scene has connected.
+/// One source of truth for scene state, read from the window scenes.
 enum SceneForeground {
+    /// Pure decision. Foreground = any scene not in `.background`, so a visible-but-unfocused Split View pane
+    /// (`.foregroundInactive`) counts. With no scene yet, `fallback` decides.
+    static func foregroundState(from states: [UIScene.ActivationState], fallback: Bool) -> Bool {
+        guard !states.isEmpty else { return fallback }
+        return states.contains { $0 != .background }
+    }
+
+    private static var sceneStates: [UIScene.ActivationState] {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.activationState }
+    }
+
+    /// The pane is visible, so the web layer can use native data. Includes `.foregroundInactive`.
+    static var isForeground: Bool {
+        foregroundState(from: sceneStates, fallback: UIApplication.shared.applicationState != .background)
+    }
+
+    /// The key scene has input focus (`.foregroundActive`). Only for things that truly need focus.
     static var isActive: Bool {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard !scenes.isEmpty else {
@@ -37,7 +53,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     // Lifecycle hooks moved from AppDelegate: those callbacks no longer fire under UIScene.
     func sceneWillEnterForeground(_ scene: UIScene) {
-        // Was an empty stub in AppDelegate.applicationWillEnterForeground.
+        // Fold/unfold goes background -> foreground without sceneDidBecomeActive (inactive until tapped).
+        AdaptiveLocationService.shared.applicationWillEnterForeground()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
