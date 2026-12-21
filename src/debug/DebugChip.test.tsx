@@ -1,7 +1,7 @@
 import { act } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DebugChip } from "./DebugChip";
+import { DebugChip, DEFAULT_SNAPPED_EDGE, pinnedSideLeft } from "./DebugChip";
 import { clearLogs, log, setEnabled, setPreset } from "./debugLogger";
 import {
   resetActiveUiContextForTests,
@@ -135,5 +135,16 @@ describe("DebugChip", () => {
     fireEvent.click(button);
 
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("starts on the left edge and stays clear of the native side strip", () => {
+    expect(DEFAULT_SNAPPED_EDGE).toBe("left");
+    const none = { left: 0, right: 0 };
+    const strip = { left: 0, right: 84 };
+    expect(pinnedSideLeft("left", 475, 60, none)).toBe(12);
+    expect(pinnedSideLeft("right", 475, 60, none)).toBe(403);
+    // Pinned right with the 84 pt strip: the chip ends 12 pt left of the strip, never behind the bar.
+    expect(pinnedSideLeft("right", 475, 60, strip)).toBe(319);
+    expect(pinnedSideLeft("left", 475, 60, { left: 84, right: 0 })).toBe(96);
   });
 });
