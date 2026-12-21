@@ -35,6 +35,12 @@ export interface DockProps {
  * a single nav strip. Traveler: Journal · Missions · [+] · Votes · Awards.
  * Follower: Journal · Missions · Votes · Awards.
  *
+ * Label rule (container query on the Dock CONTENT width = pill width - 16px padding): a label needs ~52px per
+ * button (10px mono word + px-1). Follower (5 buttons): labels from 300px content (pill >=316px: 358/362/369px all
+ * fit, 67-69px buttons). Traveler (6 buttons + [+]): labels from 390px content (pill >=406px; at 369px buttons are
+ * 47-49px and "Missions" would overflow). Below that: icon-only, every button still 44x44. The Dock is
+ * --dock-height tall.
+ *
  * The center FAB is the Traveler entry point for adding. Pulsing vote badge
  * signals an active vote that the follower has not yet seen.
  */
@@ -57,15 +63,18 @@ export function Dock({
     onSelect(tab);
   }
 
+  const labelClass = showAdd ? "@[390px]:inline" : "@[300px]:inline";
+
   return (
     <nav
       aria-label="Map sections"
       className={cn(
-        "pointer-events-auto flex items-center justify-between gap-1 rounded-full bg-[var(--bg-card)] px-2 py-1.5 shadow-[var(--shadow-card)]",
+        "@container pointer-events-auto flex h-[var(--dock-height)] items-center justify-between gap-0.5 rounded-full bg-[var(--bg-card)] px-2 shadow-[var(--shadow-card)]",
         className,
       )}
     >
       <DockButton
+        labelClass={labelClass}
         active={active === "journal"}
         label={LABELS.dock.journal}
         icon={<Clock className="h-5 w-5" aria-hidden="true" />}
@@ -73,6 +82,7 @@ export function Dock({
         onClick={() => handleSelect("journal")}
       />
       <DockButton
+        labelClass={labelClass}
         active={active === "missions"}
         label={LABELS.dock.missions}
         icon={<Trophy className="h-5 w-5" aria-hidden="true" />}
@@ -80,6 +90,7 @@ export function Dock({
         onClick={() => handleSelect("missions")}
       />
       <DockButton
+        labelClass={labelClass}
         active={active === "messaging"}
         label="Chat"
         icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
@@ -95,7 +106,7 @@ export function Dock({
           aria-label={fanOpen ? "Close actions" : addLabel}
           aria-expanded={fanOpen}
           className={cn(
-            "relative -my-3 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-[var(--shadow-fab)] transition-transform",
+            "relative -my-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white shadow-[var(--shadow-fab)] transition-transform",
             fanOpen ? "rotate-45" : "rotate-0",
           )}
           style={{ background: "var(--flag)" }}
@@ -105,6 +116,7 @@ export function Dock({
       ) : null}
 
       <DockButton
+        labelClass={labelClass}
         active={active === "votes"}
         label={LABELS.dock.votes}
         icon={<VoteIcon className="h-5 w-5" aria-hidden="true" />}
@@ -115,6 +127,7 @@ export function Dock({
 
       {showFunds ? (
         <DockButton
+        labelClass={labelClass}
           active={active === "funds"}
           label={LABELS.dock.funds}
           icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
@@ -123,6 +136,7 @@ export function Dock({
       ) : null}
       {showAchievements ? (
         <DockButton
+        labelClass={labelClass}
           active={active === "achievements"}
           label={LABELS.dock.achievements}
           icon={<Award className="h-5 w-5" aria-hidden="true" />}
@@ -138,6 +152,7 @@ export function Dock({
 // ── Pill button ──────────────────────────────────────────────────────────────
 
 interface DockButtonProps {
+  labelClass: string;
   active: boolean;
   label: string;
   icon: React.ReactNode;
@@ -146,7 +161,7 @@ interface DockButtonProps {
   onClick: () => void;
 }
 
-function DockButton({ active, label, icon, badge, badgePulsing, onClick }: DockButtonProps) {
+function DockButton({ labelClass, active, label, icon, badge, badgePulsing, onClick }: DockButtonProps) {
   return (
     <button
       type="button"
@@ -154,14 +169,14 @@ function DockButton({ active, label, icon, badge, badgePulsing, onClick }: DockB
       aria-pressed={active}
       aria-label={label}
       className={cn(
-        "relative flex h-11 min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[10px] font-semibold transition-colors",
+        "relative flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-semibold transition-colors",
         active
           ? "bg-[var(--ink-1)] text-[var(--ink-on-dark)]"
           : "text-[var(--ink-2)] hover:bg-[var(--meter-track)]",
       )}
     >
       {icon}
-      <span className="font-[var(--font-mono)]">{label}</span>
+      <span className={cn("hidden font-[var(--font-mono)]", labelClass)}>{label}</span>
       {badge && badge > 0 ? (
         <span
           className={cn(

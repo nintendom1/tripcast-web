@@ -970,7 +970,6 @@ export default function RouteVotePanel({
           isPickingCoordinate && "invisible pointer-events-none",
         )}
         data-role="route-votes-sheet"
-        style={{ paddingBottom: "calc(100px + env(safe-area-inset-bottom))" }}
       >
         <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-1 rounded-t-xl" style={{ background: votesPersonality.color }} />
         <div
