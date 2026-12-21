@@ -14,6 +14,7 @@ export interface FanMenuProps {
   onPick: (action: FanAction) => void;
   items?: FanAction[];
   className?: string;
+  style?: React.CSSProperties;
 }
 
 const DEFAULT_TRAVELER_ITEMS: FanAction[] = ["checkin", "transaction", "mission", "status", "vote"];
@@ -31,6 +32,7 @@ export function FanMenu({
   onPick,
   items = DEFAULT_TRAVELER_ITEMS,
   className,
+  style,
 }: FanMenuProps) {
   const log = useDebugLogger("FanMenu", "src/features/hud/FanMenu.tsx");
   const personalities = useSheetPersonalities();
@@ -90,6 +92,7 @@ export function FanMenu({
       <div
         role="menu"
         aria-label="Quick actions"
+        style={style}
         className={cn(
           "pointer-events-auto absolute bottom-[calc(var(--dock-clearance)+8px)] left-1/2 z-[21] flex -translate-x-1/2 flex-col gap-2",
           className,
