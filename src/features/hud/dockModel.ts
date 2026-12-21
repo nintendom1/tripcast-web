@@ -32,7 +32,8 @@ export interface DockFrame {
 
 /** Native plugin `NativeDock` (Swift `NativeDockPlugin`). */
 export interface NativeDockPlugin {
-  setModel(model: DockModel): Promise<void>;
+  /** Resolves after the bar was updated; `applied` says whether it now matches `model.visible`. Rejects when there is no host. */
+  setModel(model: DockModel): Promise<{ applied?: boolean } | void>;
   getFrame(): Promise<DockFrame>;
   addListener(
     eventName: "select",

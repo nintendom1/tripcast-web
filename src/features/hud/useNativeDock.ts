@@ -160,7 +160,10 @@ export function useNativeDock({ visible, onSelect, onAdd, ...modelProps }: UseNa
     if (!eligible || sentKey.current === modelKey) return;
     const timer = setTimeout(() => {
       sentKey.current = modelKey;
-      NativeDock.setModel(modelRef.current).then(() => setReady(true), fail);
+      NativeDock.setModel(modelRef.current).then(
+        (res) => (res && res.applied === false ? fail(new Error("native dock not applied")) : setReady(true)),
+        fail,
+      );
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

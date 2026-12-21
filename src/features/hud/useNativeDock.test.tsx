@@ -101,6 +101,14 @@ describe("useNativeDock behaviour", () => {
     warn.mockRestore();
   });
 
+  it("falls back to the HTML Dock when the native side answers applied:false", async () => {
+    mocks.plugin.setModel.mockResolvedValue({ applied: false });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result } = await mount();
+    expect(result.current.active).toBe(false);
+    warn.mockRestore();
+  });
+
   it("routes select and add to the same handlers", async () => {
     const { p } = await mount();
     act(() => listeners.get("select")?.({ id: "journal" }));
