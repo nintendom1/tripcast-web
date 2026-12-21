@@ -25,6 +25,7 @@ import LoginModal from "./features/auth/LoginModal";
 import type { OptionsView } from "./features/options/OptionsSheet";
 import type { ConnectTarget } from "./features/agents/ConnectAgentPage";
 import { TopBar, TripTicker, useTicker } from "./features/hud";
+import { FoldBand } from "./features/display/FoldBand";
 import { PendingBreadcrumbPauseDialog } from "./features/hud/PendingBreadcrumbPauseDialog";
 import { SessionVerificationLiveControl } from "./features/auth/SessionVerificationLiveControl";
 import { markLocalIntroSeen } from "./features/onboarding/introUtils";
@@ -989,6 +990,7 @@ function ConnectedApp() {
     <BackgroundSaveProvider token={session.token}>
     <div className="relative flex flex-col h-dvh">
       <CalmChip />
+      <FoldBand />
       <TravelerThemeBridge token={session.token} role={role} />
       <div className={isPickerActive ? "invisible pointer-events-none h-0 overflow-hidden" : undefined}>
         <TopBar
