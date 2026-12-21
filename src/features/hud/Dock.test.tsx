@@ -119,7 +119,7 @@ describe("Dock safe-area CSS", () => {
     render(<Dock {...baseProps} />);
     const journal = screen.getByRole("button", { name: "Journal" });
     expect(journal).toHaveClass("min-w-11", "h-11");
-    expect(journal.querySelector("span")).toHaveClass("hidden", "@[390px]:inline");
+    expect(journal.querySelector("span")).toHaveClass("hidden", "@[435px]:inline");
   });
 
   it("shows follower labels from 300px content width (iPhone 369px pill) but traveler labels only from 390px", () => {

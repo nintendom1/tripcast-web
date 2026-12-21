@@ -63,7 +63,7 @@ export function Dock({
     onSelect(tab);
   }
 
-  const labelClass = showAdd ? "@[390px]:inline" : "@[300px]:inline";
+  const labelClass = showAdd ? "@[435px]:inline" : "@[300px]:inline";
 
   return (
     <nav
