@@ -99,3 +99,34 @@ export const BackoffActive: Story = {
     await expect(retry).toBeDisabled();
   },
 };
+
+export const NotStoredOnDevice: Story = {
+  args: {
+    save: makeSave({
+      status: "failed",
+      error: "Network request failed",
+      notStored: true,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/not saved on this device/i)).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^retry$/i })).toBeEnabled();
+  },
+};
+
+export const RefusedByServer: Story = {
+  args: {
+    save: makeSave({
+      status: "failed",
+      error: "Only in-progress missions can be completed as a story.",
+      rejected: true,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/only in-progress missions/i)).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: /^retry$/i })).toBeEnabled();
+    await expect(await canvas.findByRole("button", { name: /^dismiss$/i })).toBeEnabled();
+  },
+};

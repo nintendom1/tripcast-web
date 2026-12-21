@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { isUnplacedSave, useBackgroundSave, type BackgroundSaveNotice } from "../../providers/BackgroundSaveProvider";
 import { useOptionalTripContext } from "../../providers/TripContextProvider";
-import { PendingSave } from "../../lib/idb";
+import { NOT_STORED_MESSAGE, PendingSave } from "../../lib/idb";
 import { AlertCircle, RotateCcw, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { useOffScreenSaveTrip } from "./BackgroundUploadBar";
@@ -83,6 +83,11 @@ export function BackgroundSaveRetryToastView({
                 ? "Pin saved, but spend tracking failed — tap Retry to relink."
                 : (save.error || "Unable to save pin.")}
             </span>
+            {save.notStored ? (
+              <span data-testid="bg-save-not-stored" className="text-xs font-semibold text-[var(--ink-danger)]">
+                {NOT_STORED_MESSAGE}
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2 ml-auto shrink-0">

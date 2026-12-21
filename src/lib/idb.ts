@@ -1,3 +1,6 @@
+/** Shown beside a save the device could not store: it is still being sent, but a restart would lose it. */
+export const NOT_STORED_MESSAGE = "Not saved on this device. Keep TripCast open until it is sent.";
+
 export interface PendingSave {
   id: string;
   // Trip this save was MADE for (the trip the form was opened on) and its title for messages. Optional so records
@@ -35,6 +38,12 @@ export interface PendingSave {
   imageWidth?: number;
   imageHeight?: number;
   imageAlreadyCompressed?: boolean;
+  // The photo once it is uploaded, so a retry sends the Story with it instead of uploading again.
+  uploaded?: { imageId: string; width?: number; height?: number };
+  // The server refused this save (a rejection, not a network failure): it is never retried on its own.
+  rejected?: boolean;
+  // In memory only: the device could not store this save, so a restart loses it.
+  notStored?: boolean;
   status: "uploading" | "saving" | "failed" | "link-failed";
   progress: number; // 0 to 100
   error?: string;

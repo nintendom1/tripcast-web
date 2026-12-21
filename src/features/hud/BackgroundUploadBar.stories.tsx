@@ -89,3 +89,13 @@ export const MultiSave: Story = {
     await expect(await canvas.findByText(/\+2 more/i)).toBeInTheDocument();
   },
 };
+
+export const NotStoredOnDevice: Story = {
+  args: {
+    currentSave: makeSave({ status: "saving", progress: 80, notStored: true }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/not saved on this device/i)).toBeInTheDocument();
+  },
+};

@@ -40,7 +40,7 @@ Behavior:
 - **`SLOW_MS`** delays the upload and checkpoint steps so the bar's progress
   states (10% → 50% → 70% → 80%) become visible at human timescales.
 - **`FAIL_RATE`** simulates a transport / mutation failure, triggering the
-  retry toast with live backoff countdown (`2^n × 2s`, capped at 30s).
+  retry toast with live backoff countdown (4 s doubling to 5 min, 12 automatic attempts).
 - **`LINK_FAIL_RATE`** simulates the partial-success case — checkpoint
   created, transaction link failed — surfacing the distinct
   "Spend Tracking Failed" toast and the relink-only retry path. Only fires

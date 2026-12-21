@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { useBackgroundSave } from "../../providers/BackgroundSaveProvider";
 import { useOptionalTripContext } from "../../providers/TripContextProvider";
 import { Loader2, CheckCircle2 } from "lucide-react";
-import { PendingSave } from "../../lib/idb";
+import { NOT_STORED_MESSAGE, PendingSave } from "../../lib/idb";
 
 /**
  * Title of the trip a queued save was made for, when a Traveler with multi-trip on is not looking at that trip;
@@ -46,6 +46,11 @@ export function BackgroundUploadBarView({ currentSave, extraCount = 0, tripTitle
         {tripTitle ? (
           <span data-testid="bg-save-trip" className="max-w-32 truncate text-[10px] text-[var(--ink-3)]">
             {tripTitle}
+          </span>
+        ) : null}
+        {currentSave.notStored ? (
+          <span data-testid="bg-save-not-stored" className="max-w-40 text-[10px] leading-tight text-[var(--ink-danger)]">
+            {NOT_STORED_MESSAGE}
           </span>
         ) : null}
         <div className="h-1 w-32 overflow-hidden rounded-full bg-[var(--meter-track)]">

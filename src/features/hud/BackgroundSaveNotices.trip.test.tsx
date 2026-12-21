@@ -70,6 +70,20 @@ describe("background save HUD with trips", () => {
     expect(screen.getByRole("button", { name: /Retry/ })).toBeInTheDocument();
   });
 
+  it("says so, in the bar and the toast, when a save could not be stored on the device", () => {
+    bg.saves = [save({ notStored: true }), save({ id: "s2", status: "failed", error: "offline", notStored: true })];
+    hud(travelerFollowingCurrent);
+    const lines = screen.getAllByTestId("bg-save-not-stored");
+    expect(lines).toHaveLength(2);
+    lines.forEach((line) => expect(line).toHaveTextContent("Not saved on this device. Keep TripCast open until it is sent."));
+  });
+
+  it("says nothing about storage for a save that was stored", () => {
+    bg.saves = [save({}), save({ id: "s2", status: "failed", error: "offline" })];
+    hud(travelerFollowingCurrent);
+    expect(screen.queryByTestId("bg-save-not-stored")).toBeNull();
+  });
+
   it("shows a save dropped because its trip was deleted, with a dismiss, even with no failed save", async () => {
     bg.notices = [{ id: "n1", message: "A save for Old Trip was removed because that trip no longer exists." }];
     hud(travelerFollowingCurrent);
