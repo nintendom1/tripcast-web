@@ -321,7 +321,7 @@ const REPLAY_SPEED_OPTIONS = [0.5, 1, 2, 5, 10, 20, 30] as const;
 
 
 const BOTTOM_SHEET_ERROR_CLASS =
-  "absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg";
+  "fold-error-bottom absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg";
 const CARD_ERROR_CLASS =
   "grid w-56 gap-3 rounded-md border bg-background/95 p-3 text-xs shadow-md backdrop-blur-sm";
 
@@ -852,6 +852,7 @@ function ReplayCheckpointOverlay({
   return (
     <div
       data-replay-poi=""
+      data-fold-segment="poi"
       className={cn("pointer-events-none absolute inset-x-0 z-[19] flex justify-center px-4", bandClass)}
     >
       <ReplayPoiCard
@@ -6159,6 +6160,7 @@ export default function TripMap({
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" as const }}
             role="status"
+            data-fold-segment="toast-map"
             className={cn(
               "absolute bottom-[112px] left-1/2 z-[6] max-w-[calc(100%-24px)] -translate-x-1/2 rounded-md px-4 py-2 text-sm font-medium shadow-lg",
               toastVariant === "mystery"

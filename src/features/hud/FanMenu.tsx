@@ -90,6 +90,7 @@ export function FanMenu({
       <div
         role="menu"
         aria-label="Quick actions"
+        data-fold-segment="fan-menu"
         className={cn(
           "pointer-events-auto absolute bottom-[calc(var(--dock-clearance)+8px)] left-1/2 z-[21] flex -translate-x-1/2 flex-col gap-2",
           className,

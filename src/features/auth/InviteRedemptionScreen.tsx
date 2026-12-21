@@ -400,7 +400,7 @@ function LegalDocumentModal({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4 py-6">
+    <div data-fold-segment="dialog-frame" className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4 py-6">
       <section
         role="dialog"
         aria-modal="true"

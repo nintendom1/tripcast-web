@@ -1,0 +1,180 @@
+/* Fold poses (iPhone Duo partly open). Every rule is scoped under html[data-pose="book"|"laptop"], so any other
+   pose (absent, flat, closed, tent, unknown, web, PWA, desktop) renders exactly as before.
+
+   Inputs set by useDisplayLayout (src/features/display/displayLayout.ts) on <html>, CSS px:
+     --fold-left / --fold-top / --fold-width / --fold-height   the fold rect; removed when foldRect is null.
+   Fallback when the pose is book/laptop but the rect is missing: split at the viewport middle with a 40px band
+   (book: x = 50vw - 20px, w = 40px, full height; laptop: y = 50dvh - 20px, h = 40px, full width).
+
+   LAPTOP (fold horizontal): the map fills only the top segment [0, --fp-top]; TopBar and map HUD already sit at
+   the top; the Dock, bottom sheets, side sheets and bottom toasts live in the bottom segment
+   [--fp-bottom, viewport bottom]. Nothing interactive sits on the fold band.
+
+   BOOK (fold vertical): the map spans the whole screen (crossing the fold is allowed) but the HUD frame
+   (.tripcast-frame: TopBar content, Dock, panes, sheets, toasts) lives in ONE half. The RIGHT half is chosen so
+   the left half shows the map. To flip to the left half, change the two --fp-hud-* lines below to:
+     --fp-hud-left: 0px;  --fp-hud-right: calc(100vw - var(--fp-fold-left));
+
+   Hooks: components carry data-fold-segment="sheet-bottom|sheet-top|sheet-side|toast-map|toast-agent|poi|
+   replay-hud|diagnostics|dialog|dialog-frame|fan-menu" (plus class .fold-error-bottom, .sheet-backdrop-bottom). Rules
+   select only these hooks, never Tailwind class substrings. Rule: nothing interactive sits on the fold band;
+   only the map and full-screen blocking backdrops may cross it. */
+
+html[data-pose="book"],
+html[data-pose="laptop"] {
+  --fp-fold-left: var(--fold-left, calc(50vw - 20px));
+  --fp-fold-width: var(--fold-width, 40px);
+  --fp-top: var(--fold-top, calc(50dvh - 20px));
+  --fp-h: var(--fold-height, 40px);
+  --fp-bottom: calc(var(--fp-top) + var(--fp-h));
+}
+
+/* The one place the owner picks the HUD side in book pose (default: right of the fold). */
+html[data-pose="book"] {
+  --fp-hud-left: calc(var(--fp-fold-left) + var(--fp-fold-width));
+  --fp-hud-right: 0px;
+}
+
+/* ---------- LAPTOP ---------- */
+
+/* Map: absolute in the (relative, viewport-bottom-anchored) map section; its bottom edge stops at the fold top.
+   MapLibre 5 observes its container with a ResizeObserver, so the canvas follows without extra JS. */
+html[data-pose="laptop"] section[aria-label="Checkpoint map"] > .maplibregl-map {
+  position: absolute;
+  inset: 0 0 calc(100dvh - var(--fp-top)) 0;
+  height: auto;
+  min-height: 0;
+}
+
+html[data-pose="laptop"] [data-fold-segment="sheet-bottom"] {
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - var(--dock-clearance) - 8px));
+}
+html[data-pose="laptop"] .sheet-backdrop-bottom {
+  top: var(--fp-bottom);
+}
+/* Side sheets (fixed, inset-y-0): bottom segment only. */
+html[data-pose="laptop"] [data-fold-segment="sheet-side"] {
+  top: var(--fp-bottom);
+  bottom: 0;
+  height: auto;
+}
+/* Top sheets: top segment only. */
+html[data-pose="laptop"] [data-fold-segment="sheet-top"] {
+  max-height: calc(var(--fp-top) - 8px);
+}
+/* Map toast (absolute in the map section, bottom-[112px]): top segment, just above the fold. */
+html[data-pose="laptop"] [data-fold-segment="toast-map"] {
+  bottom: calc(100dvh - var(--fp-top) + 12px);
+}
+
+/* ---------- BOOK ---------- */
+
+html[data-pose="book"] .tripcast-frame {
+  margin-left: var(--fp-hud-left);
+  margin-right: var(--fp-hud-right);
+}
+html[data-pose="book"] [data-fold-segment="sheet-bottom"] {
+  left: max(var(--safe-left), var(--fp-hud-left));
+  right: calc(var(--safe-right) + var(--fp-hud-right));
+  width: auto;
+  margin-left: 0;
+  margin-right: 0;
+}
+html[data-pose="book"] [data-fold-segment="sheet-top"] {
+  left: max(var(--safe-left), var(--fp-hud-left));
+  right: calc(var(--safe-right) + var(--fp-hud-right));
+}
+/* Map toast: centred in the HUD half instead of the screen (the screen centre is the fold). */
+html[data-pose="book"] [data-fold-segment="toast-map"] {
+  left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+  max-width: calc(100% - var(--fp-hud-left) - var(--fp-hud-right) - 24px);
+}
+/* Agent write toast (fixed, inset-x-3): HUD half. */
+html[data-pose="book"] [data-fold-segment="toast-agent"] {
+  left: calc(var(--fp-hud-left) + 0.75rem);
+  right: calc(var(--fp-hud-right) + 0.75rem);
+}
+
+/* ---------- Centred dialogs: centre in the HUD half (book) or the bottom segment (laptop) ---------- */
+
+html[data-pose="book"] [data-fold-segment="dialog"] {
+  left: calc(var(--fp-hud-left) + (100vw - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+  max-width: calc(100vw - var(--fp-hud-left) - var(--fp-hud-right) - 2rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog"] {
+  top: calc(var(--fp-bottom) + (100dvh - var(--fp-bottom)) / 2);
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - 1rem));
+  overflow-y: auto;
+}
+/* Full-screen grid wrapper (the backdrop itself may cover the fold; its dialog box may not). */
+html[data-pose="book"] [data-fold-segment="dialog-frame"] {
+  padding-left: calc(var(--fp-hud-left) + 1rem);
+  padding-right: calc(var(--fp-hud-right) + 1rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog-frame"] {
+  padding-top: calc(var(--fp-bottom) + 1.5rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog-frame"] > [role="dialog"] {
+  max-height: calc(100dvh - var(--fp-bottom) - 3rem);
+}
+
+/* ---------- Bottom-anchored map cards: Dock-like segmenting ---------- */
+
+html[data-pose="book"] [data-fold-segment="replay-hud"] {
+  left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+  max-width: calc(100% - var(--fp-hud-left) - var(--fp-hud-right) - 24px);
+}
+html[data-pose="book"] [data-fold-segment="poi"],
+html[data-pose="book"] .fold-error-bottom {
+  left: var(--fp-hud-left);
+  right: var(--fp-hud-right);
+}
+/* Laptop: the POI card (replay) sits in the top (map) segment, just above the fold. */
+html[data-pose="laptop"] [data-fold-segment="poi"] {
+  bottom: calc(100dvh - var(--fp-top) + 12px);
+}
+html[data-pose="laptop"] [data-fold-segment="diagnostics"],
+html[data-pose="laptop"] .fold-error-bottom {
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - 8px));
+}
+
+/* ---------- Dock add-menu (FanMenu, data-fold-segment="fan-menu") ----------
+   Absolute in the map section (full viewport width), bottom-anchored above the Dock. Book: centred on the HUD half
+   (the Dock's centre), not on 50vw (the fold). Laptop: bounded to the bottom segment, scrolls if it cannot fit.
+   Native Dock merge note: when <html data-native-dock="true"> the native Dock passes FanMenu an inline style anchor
+   (fanMenuAnchor.ts); inline style already beats these rules. Any class-based override must use a selector of equal
+   or higher specificity placed after these, e.g. html[data-native-dock="true"] [data-fold-segment="fan-menu"]. */
+html[data-pose="book"] [data-fold-segment="fan-menu"] {
+  left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+}
+html[data-pose="laptop"] [data-fold-segment="fan-menu"] {
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - var(--dock-clearance) - 16px));
+  overflow-y: auto;
+}
+
+/* ---------- Dev fold band (FoldBand.tsx; hidden unless ?foldBand=1 or data-fold-band) ---------- */
+
+.fold-band {
+  display: none;
+}
+html[data-pose="book"] .fold-band,
+html[data-pose="laptop"] .fold-band {
+  display: block;
+  position: fixed;
+  z-index: 2147483000;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, rgba(220, 38, 38, 0.35) 0 6px, rgba(220, 38, 38, 0.12) 6px 12px);
+  outline: 1px dashed rgb(220, 38, 38);
+}
+html[data-pose="book"] .fold-band {
+  left: var(--fp-fold-left);
+  top: 0;
+  width: var(--fp-fold-width);
+  height: 100dvh;
+}
+html[data-pose="laptop"] .fold-band {
+  left: 0;
+  top: var(--fp-top);
+  width: 100vw;
+  height: var(--fp-h);
+}
