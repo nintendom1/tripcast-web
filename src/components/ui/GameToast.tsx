@@ -52,7 +52,7 @@ export function GameToast({
       role="status"
       aria-live="polite"
       className={cn(
-        "inline-flex min-w-[260px] items-center gap-2.5 rounded-full border-2 px-4 py-2.5",
+        "inline-flex min-w-[min(260px,calc(100vw-var(--safe-left)-var(--safe-right)-24px))] max-w-[calc(100vw-var(--safe-left)-var(--safe-right)-24px)] items-center gap-2.5 rounded-full border-2 px-4 py-2.5",
         "bg-[var(--bg-ink)] shadow-[0_8px_24px_rgba(0,0,0,0.3)]",
         "animate-game-toast-in",
         className,

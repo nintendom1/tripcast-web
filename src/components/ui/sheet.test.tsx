@@ -60,3 +60,27 @@ describe("Sheet", () => {
     }));
   });
 });
+
+describe("Sheet Duo layout", () => {
+  it("bottom sheet uses the capped, centred, safe-area class", () => {
+    render(
+      <Sheet open modal={false}>
+        <SheetContent side="bottom" showBackdrop={false}>
+          <SheetTitle>Bottom</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(screen.getByRole("dialog")).toHaveClass("sheet-bottom");
+  });
+
+  it("side sheets respect the left/right safe areas", () => {
+    render(
+      <Sheet open modal={false}>
+        <SheetContent side="right" showBackdrop={false}>
+          <SheetTitle>Right</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(screen.getByRole("dialog").className).toContain("right-[var(--safe-right)]");
+  });
+});

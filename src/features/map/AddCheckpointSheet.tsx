@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { CalendarClock, ChevronLeft, ImagePlus, MapPin, Trash2 } from "lucide-react";
 
+import { useIsCompactWidth } from "../../lib/useIsCompactWidth";
 import type { AddCheckpointArgs, CheckpointSource, StoryImageSize } from "../../convex/tripcastApi";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -82,10 +83,6 @@ type AddCheckpointSheetProps = {
 const FUTURE_WARNING_MS = 24 * 60 * 60 * 1000;
 const STORY_IMAGE_SIZES = ["compact", "medium", "large"] as const;
 
-function getDefaultStoryImageSize(): StoryImageSize {
-  return typeof window !== "undefined" && window.innerWidth < 640 ? "compact" : "medium";
-}
-
 function friendlyError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   if (message.toLowerCase().includes("too many") || message.toLowerCase().includes("rate")) {
@@ -95,6 +92,7 @@ function friendlyError(error: unknown) {
 }
 
 export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
+  const defaultStoryImageSize: StoryImageSize = useIsCompactWidth() ? "compact" : "medium";
   const {
     selectedCoordinate,
     onSave,
@@ -116,7 +114,7 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [preparedImage, setPreparedImage] = useState<Omit<StoryImageDraft, "file"> | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [imageSize, setImageSize] = useState<StoryImageSize>(() => getDefaultStoryImageSize());
+  const [imageSize, setImageSize] = useState<StoryImageSize>(defaultStoryImageSize);
   const [happenedAtInput, setHappenedAtInput] = useState<string>(() => {
     const initial =
       prefill?.happenedAt !== undefined ? new Date(prefill.happenedAt) : new Date();
@@ -186,7 +184,7 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
       setImagePreviewUrl(null);
     }
 
-    setImageSize(getDefaultStoryImageSize());
+    setImageSize(defaultStoryImageSize);
     const initialHappenedAt =
       prefill?.happenedAt !== undefined ? new Date(prefill.happenedAt) : new Date();
     setHappenedAtInput(toLocalDatetimeInputValue(initialHappenedAt));

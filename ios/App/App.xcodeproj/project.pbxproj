@@ -9,11 +9,15 @@
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
+		A1B2C3D40000000000000001 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000002 /* SceneDelegate.swift */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		A71C8D012F31000100A11CE1 /* BridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D022F31000100A11CE1 /* BridgeViewController.swift */; };
 		A71C8D032F31000100A11CE1 /* ProvisioningProfilePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D042F31000100A11CE1 /* ProvisioningProfilePlugin.swift */; };
 		A71C8D052F31000100A11CE1 /* AdaptiveLocationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D062F31000100A11CE1 /* AdaptiveLocationPlugin.swift */; };
 		C10000012F31000100C11CE1 /* PhotoLibraryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000022F31000100C11CE1 /* PhotoLibraryPlugin.swift */; };
+		D10000012F31000100C11CE1 /* DisplayLayoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000022F31000100C11CE1 /* DisplayLayoutPlugin.swift */; };
+		D10000032F32000100C11CE1 /* NativeDockPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000042F32000100C11CE1 /* NativeDockPlugin.swift */; };
+		D10000052F32000100C11CE1 /* NativeDockMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000062F32000100C11CE1 /* NativeDockMapping.swift */; };
 		A71C8D072F31000100A11CE1 /* AdaptiveLocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D082F31000100A11CE1 /* AdaptiveLocationService.swift */; };
 		A71C8D092F31000100A11CE1 /* NativeLocationPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D0A2F31000100A11CE1 /* NativeLocationPublisher.swift */; };
 		A71C8D0B2F31000100A11CE1 /* LiveActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C8D0C2F31000100A11CE1 /* LiveActivityController.swift */; };
@@ -50,11 +54,15 @@
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D40000000000000002 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A71C8D022F31000100A11CE1 /* BridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeViewController.swift; sourceTree = "<group>"; };
 		A71C8D042F31000100A11CE1 /* ProvisioningProfilePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvisioningProfilePlugin.swift; sourceTree = "<group>"; };
 		A71C8D062F31000100A11CE1 /* AdaptiveLocationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLocationPlugin.swift; sourceTree = "<group>"; };
 		C10000022F31000100C11CE1 /* PhotoLibraryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryPlugin.swift; sourceTree = "<group>"; };
+		D10000022F31000100C11CE1 /* DisplayLayoutPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayLayoutPlugin.swift; sourceTree = "<group>"; };
+		D10000042F32000100C11CE1 /* NativeDockPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDockPlugin.swift; sourceTree = "<group>"; };
+		D10000062F32000100C11CE1 /* NativeDockMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDockMapping.swift; sourceTree = "<group>"; };
 		A71C8D082F31000100A11CE1 /* AdaptiveLocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLocationService.swift; sourceTree = "<group>"; };
 		A71C8D0A2F31000100A11CE1 /* NativeLocationPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLocationPublisher.swift; sourceTree = "<group>"; };
 		A71C8D0C2F31000100A11CE1 /* LiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityController.swift; sourceTree = "<group>"; };
@@ -172,10 +180,14 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A1B2C3D40000000000000002 /* SceneDelegate.swift */,
 				A71C8D022F31000100A11CE1 /* BridgeViewController.swift */,
 				A71C8D042F31000100A11CE1 /* ProvisioningProfilePlugin.swift */,
 				A71C8D062F31000100A11CE1 /* AdaptiveLocationPlugin.swift */,
 				C10000022F31000100C11CE1 /* PhotoLibraryPlugin.swift */,
+				D10000022F31000100C11CE1 /* DisplayLayoutPlugin.swift */,
+				D10000042F32000100C11CE1 /* NativeDockPlugin.swift */,
+				D10000062F32000100C11CE1 /* NativeDockMapping.swift */,
 				A71C8D082F31000100A11CE1 /* AdaptiveLocationService.swift */,
 				A71C8D0A2F31000100A11CE1 /* NativeLocationPublisher.swift */,
 				A71C8D0C2F31000100A11CE1 /* LiveActivityController.swift */,
@@ -404,10 +416,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				A1B2C3D40000000000000001 /* SceneDelegate.swift in Sources */,
 				A71C8D012F31000100A11CE1 /* BridgeViewController.swift in Sources */,
 				A71C8D032F31000100A11CE1 /* ProvisioningProfilePlugin.swift in Sources */,
 				A71C8D052F31000100A11CE1 /* AdaptiveLocationPlugin.swift in Sources */,
 				C10000012F31000100C11CE1 /* PhotoLibraryPlugin.swift in Sources */,
+				D10000012F31000100C11CE1 /* DisplayLayoutPlugin.swift in Sources */,
+				D10000032F32000100C11CE1 /* NativeDockPlugin.swift in Sources */,
+				D10000052F32000100C11CE1 /* NativeDockMapping.swift in Sources */,
 				A71C8D072F31000100A11CE1 /* AdaptiveLocationService.swift in Sources */,
 				A71C8D092F31000100A11CE1 /* NativeLocationPublisher.swift in Sources */,
 				A71C8D0B2F31000100A11CE1 /* LiveActivityController.swift in Sources */,

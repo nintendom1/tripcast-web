@@ -220,10 +220,8 @@ describe("TripMap location marker", () => {
 
     render(<TripMap token="test-token" role="traveler" />);
 
-    expect(screen.getByRole("button", { name: "Center map on traveler" })).toHaveClass("bottom-[118px]");
-    expect(screen.getByRole("navigation", { name: "Map sections" }).parentElement).toHaveClass(
-      "bottom-[calc(env(safe-area-inset-bottom)+0.75rem)]",
-    );
+    expect(screen.getByRole("button", { name: "Center map on traveler" })).toHaveClass("bottom-[var(--map-utility-bottom)]", "right-[calc(var(--safe-right)+0.75rem)]");
+    expect(screen.getByRole("navigation", { name: "Map sections" }).parentElement).toHaveClass("dock-frame");
   });
 
   it("nests the mute pin in the cardsWrapper row alongside the Replay pill", () => {

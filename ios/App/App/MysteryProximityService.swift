@@ -307,7 +307,7 @@ final class MysteryProximityService: NSObject, AVSpeechSynthesizerDelegate, @unc
                 triggerID: UUID().uuidString.lowercased(),
                 debugArrival: mission.isDebugOnly
             )
-            if UIApplication.shared.applicationState == .active {
+            if SceneForeground.isForeground {
                 emit("mystery:native:arrival", details: [
                     "mysteryMissionId": mission.mysteryMissionDocumentId,
                     "linkedMissionId": mission.linkedMissionId,

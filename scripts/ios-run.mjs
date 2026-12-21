@@ -9,6 +9,7 @@ import {
   verifyEmbeddedProvisioningProfiles,
 } from "./ios-profile-refresh.mjs";
 import { parseDeviceList, resolveTargetUdid } from "./ios-logs.mjs";
+import { listSimulators, resolveSimulator } from "./ios-sim.mjs";
 
 const envFile = join(process.cwd(), ".env.capacitor.local");
 const workspace = "App.xcworkspace";
@@ -40,6 +41,14 @@ if (options.list) {
   if (options.virtual) listArgs.push("--virtual");
   run("npx", listArgs);
   process.exit(0);
+}
+
+if (options.sim) {
+  if (options.target) {
+    console.error("Choose either --sim or --target, not both.");
+    process.exit(1);
+  }
+  options.target = resolveSimTarget(options.sim);
 }
 
 const teamId = process.env.DEVELOPMENT_TEAM;
@@ -182,6 +191,7 @@ function parseArgs(args) {
     connect: false,
     refreshProfile: false,
     target: undefined,
+    sim: undefined,
     scheme: undefined,
     configuration: undefined,
   };
@@ -198,6 +208,8 @@ function parseArgs(args) {
     else if (arg === "--refresh-profile") parsed.refreshProfile = true;
     else if (arg === "--target") parsed.target = readValue(args, ++index, "--target");
     else if (arg.startsWith("--target=")) parsed.target = arg.slice("--target=".length);
+    else if (arg === "--sim") parsed.sim = readValue(args, ++index, "--sim");
+    else if (arg.startsWith("--sim=")) parsed.sim = arg.slice("--sim=".length);
     else if (arg === "--scheme") parsed.scheme = readValue(args, ++index, "--scheme");
     else if (arg.startsWith("--scheme=")) parsed.scheme = arg.slice("--scheme=".length);
     else if (arg === "--configuration") parsed.configuration = readValue(args, ++index, "--configuration");
@@ -249,6 +261,23 @@ function isSimulatorTarget(target) {
       .some(device => device.udid === target);
   } catch {
     return false;
+  }
+}
+
+function resolveSimTarget(name) {
+  const result = spawnSync("xcrun", ["simctl", "list", "devices", "available", "-j"], { encoding: "utf8" });
+  try {
+    if (result.status !== 0) throw new Error("xcrun simctl list failed.");
+    const sim = resolveSimulator(listSimulators(JSON.parse(result.stdout)), name);
+    if (sim.state !== "Booted") {
+      console.log(`Booting simulator "${sim.name}" (${sim.runtime}).`);
+      const boot = spawnSync("xcrun", ["simctl", "boot", sim.udid], { stdio: "inherit" });
+      if (boot.status !== 0) throw new Error(`Could not boot simulator "${sim.name}".`);
+    }
+    return sim.udid;
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
   }
 }
 
@@ -312,6 +341,8 @@ Builds the Capacitor web app, syncs iOS, builds the native app with
 
 Options:
   --target <id>              Deploy to a specific iOS device (UDID or devicectl identifier) or simulator.
+  --sim <name>               Simulator by exact device name (for example "iPhone Duo"); boots it if needed,
+                             then deploys like --target. Several matches or none: exits and lists candidates.
   --list                     List native-run iOS targets and exit.
   --json                     Output JSON with --list.
   --device                   Prefer a physical iOS device.

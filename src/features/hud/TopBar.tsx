@@ -75,7 +75,7 @@ export function TopBar({ role, onOpenOptions, tripPane, onRequestEndCurrentTrip,
         className,
       )}
     >
-      <div className="tripcast-frame flex items-center justify-between px-4 pt-2 pb-0">
+      <div className="tripcast-frame flex items-center justify-between pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))] pt-2 pb-0">
       {isTraveler ? (
         <TripsPaneToggle
           logoClassName={LOGO_CLASS}

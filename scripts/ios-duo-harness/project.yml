@@ -1,0 +1,17 @@
+name: DuoUITest
+options: {bundleIdPrefix: scratch.duo}
+targets:
+  DuoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        PRODUCT_BUNDLE_IDENTIFIER: scratch.duo.tests
+schemes:
+  DuoUITests:
+    build: {targets: {DuoUITests: all}}
+    test: {targets: [DuoUITests]}

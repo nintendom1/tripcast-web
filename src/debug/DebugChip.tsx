@@ -14,6 +14,40 @@ const EDGE_PADDING = 12;
 const INITIAL_TOP = 340;
 const DRAG_THRESHOLD = 5;
 
+/**
+ * The chip starts on the LEFT edge: on the iPhone Duo the native Dock bar sits in the right-hand strip, and the
+ * chip is web content, so it can never be drawn in front of that bar. (Revert: set to "right".)
+ */
+export const DEFAULT_SNAPPED_EDGE: "left" | "right" = "left";
+
+/** Left coordinate of the chip when it is pinned to a side edge, clear of the side-strip inset. */
+export function pinnedSideLeft(
+  edge: "left" | "right",
+  viewportWidth: number,
+  chipWidth: number,
+  inset: { left: number; right: number },
+): number {
+  return edge === "left"
+    ? EDGE_PADDING + inset.left
+    : viewportWidth - chipWidth - EDGE_PADDING - inset.right;
+}
+
+/** The side-strip insets (`--safe-left`/`--safe-right`, which include the native bar's strip) in px. */
+function readSideInsets(): { left: number; right: number } {
+  if (typeof document === "undefined" || !document.body) return { left: 0, right: 0 };
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;" +
+    "padding-left:var(--safe-left, 0px);padding-right:var(--safe-right, 0px);";
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const left = Number.parseFloat(style.paddingLeft) || 0;
+  const right = Number.parseFloat(style.paddingRight) || 0;
+  probe.remove();
+  return { left, right };
+}
+
 type SnappedEdge = "left" | "right" | "top" | "bottom";
 type ChipPosition = { left: number; top: number };
 type PointerStart = { id: number; x: number; y: number };
@@ -27,7 +61,7 @@ export function DebugChip({ onOpen }: { onOpen: () => void }) {
   const blinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const controls = useAnimationControls();
   const chipRef = useRef<HTMLButtonElement>(null);
-  const snappedEdgeRef = useRef<SnappedEdge>("right");
+  const snappedEdgeRef = useRef<SnappedEdge>(DEFAULT_SNAPPED_EDGE);
   const positionRef = useRef<ChipPosition | null>(null);
   const pointerStartRef = useRef<PointerStart | null>(null);
   const pointerDraggedRef = useRef(false);
@@ -46,11 +80,13 @@ export function DebugChip({ onOpen }: { onOpen: () => void }) {
   }, []);
 
   const getClampedPosition = useCallback((left: number, top: number, width: number, height: number) => {
-    const maxLeft = Math.max(EDGE_PADDING, window.innerWidth - width - EDGE_PADDING);
+    const inset = readSideInsets();
+    const minLeft = EDGE_PADDING + inset.left;
+    const maxLeft = Math.max(minLeft, window.innerWidth - width - EDGE_PADDING - inset.right);
     const maxTop = Math.max(EDGE_PADDING, window.innerHeight - height - EDGE_PADDING);
 
     return {
-      left: Math.max(EDGE_PADDING, Math.min(maxLeft, left)),
+      left: Math.max(minLeft, Math.min(maxLeft, left)),
       top: Math.max(EDGE_PADDING, Math.min(maxTop, top)),
     };
   }, []);
@@ -89,11 +125,12 @@ export function DebugChip({ onOpen }: { onOpen: () => void }) {
     const edge = snappedEdgeRef.current;
     let nextPosition: ChipPosition = currentPosition;
 
+    const inset = readSideInsets();
     if (edge === "left") {
-      nextPosition = { left: EDGE_PADDING, top: currentPosition.top };
+      nextPosition = { left: pinnedSideLeft("left", window.innerWidth, rect.width, inset), top: currentPosition.top };
     } else if (edge === "right") {
       nextPosition = {
-        left: window.innerWidth - rect.width - EDGE_PADDING,
+        left: pinnedSideLeft("right", window.innerWidth, rect.width, inset),
         top: currentPosition.top,
       };
     } else if (edge === "top") {
@@ -146,9 +183,14 @@ export function DebugChip({ onOpen }: { onOpen: () => void }) {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(syncPinnedPosition);
     observer?.observe(chip);
     window.addEventListener("resize", syncPinnedPosition);
+    // The native side-strip insets arrive as inline CSS variables on <html>; they change without a resize.
+    const insetObserver =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(syncPinnedPosition);
+    insetObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
 
     return () => {
       observer?.disconnect();
+      insetObserver?.disconnect();
       window.removeEventListener("resize", syncPinnedPosition);
     };
   }, [enabled, moveToPinnedPosition]);
@@ -179,12 +221,13 @@ export function DebugChip({ onOpen }: { onOpen: () => void }) {
     let targetX = rect.left;
     let targetY = rect.top;
     let snappedEdge: SnappedEdge = "right";
+    const inset = readSideInsets();
 
     if (minDist === distLeft) {
-      targetX = EDGE_PADDING;
+      targetX = pinnedSideLeft("left", vw, rect.width, inset);
       snappedEdge = "left";
     } else if (minDist === distRight) {
-      targetX = vw - rect.width - EDGE_PADDING;
+      targetX = pinnedSideLeft("right", vw, rect.width, inset);
       snappedEdge = "right";
     } else if (minDist === distTop) {
       targetY = EDGE_PADDING;

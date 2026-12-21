@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -78,5 +79,52 @@ describe("Dock", () => {
     render(<Dock {...baseProps} active="journal" />);
     expect(screen.getByRole("button", { name: "Journal" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Missions" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("Dock safe-area CSS", () => {
+  const css = readFileSync("src/styles.css", "utf8");
+  const rule = (selector: string) => css.match(new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("keeps the Dock frame out of the side strip on both sides and above the bottom inset", () => {
+    const frame = rule(".dock-frame");
+    expect(frame).toContain("left: max(0.75rem, calc(var(--safe-left) + 8px))");
+    expect(frame).toContain("right: max(0.75rem, calc(var(--safe-right) + 8px))");
+    expect(frame).toContain("bottom: calc(var(--safe-bottom) + 0.75rem)");
+  });
+
+  it("stops bottom sheets above the Dock and inside the side insets", () => {
+    const sheet = rule(".sheet-bottom");
+    expect(sheet).toContain("bottom: var(--sheet-bottom-clearance)");
+    expect(css).toMatch(/--sheet-bottom-clearance: var\(--dock-clearance\)/);
+    expect(sheet).toContain("var(--safe-left)");
+    expect(sheet).toContain("var(--safe-right)");
+  });
+
+  it("caps bottom sheets below the TopBar (topbar term is required)", () => {
+    expect(css).toMatch(/--topbar-height:\s*44px/);
+    expect(css).toMatch(/--sheet-top-reserve:[^;]*var\(--safe-top\)[^;]*var\(--topbar-height\)/);
+    expect(rule(".sheet-bottom")).toContain("var(--sheet-top-reserve)");
+  });
+
+  it("no longer pads panes by a fixed 100px to clear the Dock", () => {
+    expect(readFileSync("src/features/routevote/RouteVotePanel.tsx", "utf8")).not.toContain("100px");
+    expect(readFileSync("src/features/photo-roulette/PhotoRouletteSheet.tsx", "utf8")).not.toContain("pb-[100px]");
+  });
+
+  it("derives the fan menu offset from the dock clearance", () => {
+    expect(readFileSync("src/features/hud/FanMenu.tsx", "utf8")).toContain("var(--dock-clearance)");
+  });
+
+  it("hides labels under the container width but keeps accessible names and 44px targets", () => {
+    render(<Dock {...baseProps} />);
+    const journal = screen.getByRole("button", { name: "Journal" });
+    expect(journal).toHaveClass("min-w-11", "h-11");
+    expect(journal.querySelector("span")).toHaveClass("hidden", "@[435px]:inline");
+  });
+
+  it("shows follower labels from 300px content width (iPhone 369px pill) but traveler labels only from 390px", () => {
+    render(<Dock {...baseProps} showAdd={false} />);
+    expect(screen.getByRole("button", { name: "Journal" }).querySelector("span")).toHaveClass("@[300px]:inline");
   });
 });

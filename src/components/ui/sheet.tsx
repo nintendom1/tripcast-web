@@ -82,8 +82,8 @@ interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof Dialog
   side?: "top" | "right" | "bottom" | "left";
   showBackdrop?: boolean;
   /**
-   * Non-modal map-adjacent sheets: lowers z-index to z-10 (below the Dock at z-20)
-   * and adds 100px bottom padding so scrollable content clears the Dock.
+   * Non-modal map-adjacent sheets: lowers z-index to z-10 (below the Dock at z-20). Bottom sheets already stop
+   * above the Dock via `--dock-clearance` (see `.sheet-bottom`), so no extra bottom padding is needed.
    * Use on all bottom sheets with modal={false} showBackdrop={false}.
    */
   mapAdjacent?: boolean;
@@ -104,21 +104,27 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
     const nestedMark = nestedDialog ? (sheetId ?? "") : undefined;
     return (
       <SheetPortal>
-        {showBackdrop ? <SheetBackdrop data-sheet-nested-dialog={nestedMark} /> : null}
+        {showBackdrop ? (
+          <SheetBackdrop
+            data-sheet-nested-dialog={nestedMark}
+            className={side === "bottom" ? "sheet-backdrop-bottom" : undefined}
+          />
+        ) : null}
         <Dialog.Popup
           ref={ref}
           data-sheet-nested-dialog={nestedMark}
+          data-fold-segment={side === "bottom" ? "sheet-bottom" : side === "top" ? "sheet-top" : "sheet-side"}
           className={cn(
             "fixed z-50 flex flex-col bg-background shadow-xl",
-            mapAdjacent && "z-[10] pb-[100px]",
+            mapAdjacent && "z-[10]",
             side === "bottom" &&
-              "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t transition-transform duration-[340ms] ease-[cubic-bezier(0.22,0.9,0.3,1.05)] data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+              "sheet-bottom inset-x-0 bottom-0 rounded-t-xl border-t transition-transform duration-[340ms] ease-[cubic-bezier(0.22,0.9,0.3,1.05)] data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
             side === "top" &&
-              "inset-x-0 top-0 max-h-[85dvh] rounded-b-xl border-b transition-transform duration-200 ease-out data-[ending-style]:-translate-y-full data-[starting-style]:-translate-y-full",
+              "inset-x-0 top-0 max-h-[85dvh] pl-[var(--safe-left)] pr-[var(--safe-right)] rounded-b-xl border-b transition-transform duration-200 ease-out data-[ending-style]:-translate-y-full data-[starting-style]:-translate-y-full",
             side === "left" &&
-              "inset-y-0 left-0 h-full w-3/4 max-w-sm border-r transition-transform duration-200 ease-out data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
+              "inset-y-0 left-[var(--safe-left)] h-full w-3/4 max-w-sm border-r transition-transform duration-200 ease-out data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
             side === "right" &&
-              "inset-y-0 right-0 h-full w-3/4 max-w-sm border-l transition-transform duration-200 ease-out data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full",
+              "inset-y-0 right-[var(--safe-right)] h-full w-3/4 max-w-sm border-l transition-transform duration-200 ease-out data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full",
             className,
           )}
           {...props}

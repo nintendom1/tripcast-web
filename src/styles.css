@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "./features/display/foldPoses.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -415,11 +416,101 @@ textarea {
    handoff is documented as a follow-up; this responsive-resize keeps the
    interaction model 1:1 with mobile and avoids rewriting every sheet for
    right-anchored vs bottom-anchored variants. */
+@media (min-width: 600px) {
+  .tripcast-frame {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
 @media (min-width: 960px) {
   .tripcast-frame {
     max-width: 480px;
-    margin-left: auto;
-    margin-right: auto;
+  }
+}
+
+/* Safe-area insets as variables so new code (and stories/tests) can override
+   them to simulate uneven insets such as the iPhone Duo side strip. */
+:root {
+  /* The WebView reports 0 for env() on the Duo's side strip although UIKit knows the inset, so the app
+     can supply the native values as --native-safe-*; the larger of the two wins. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-safe-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-safe-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-safe-left, 0px));
+}
+
+/* Dock geometry. --dock-height is the Dock pill's measured height (py-1.5 + 44px buttons = 56px; the 48px [+]
+   fits inside). --dock-clearance is the space from the viewport bottom to the Dock's top edge plus a gap:
+   safe-bottom + 0.75rem gutter + Dock + 0.5rem. Sheets and Dock-scoped panes stop at --dock-clearance. */
+:root {
+  --dock-height: 56px;
+  --dock-clearance: calc(var(--safe-bottom) + 0.75rem + var(--dock-height) + 0.5rem);
+  --sheet-bottom-clearance: var(--dock-clearance);
+  --sheet-bottom-padding: 0px;
+  --map-utility-bottom: calc(var(--dock-clearance) + 0.5rem);
+  /* TopBar content row (measured 44px; its safe-top padding is added separately via --safe-top). */
+  --topbar-height: 44px;
+  --sheet-top-reserve: calc(var(--safe-top) + var(--topbar-height) + 8px);
+}
+
+/* Native Dock (vertical iOS bar in the side strip, already inside --safe-left/right): no Dock term at the bottom. */
+html[data-native-dock="true"] {
+  --dock-height: 0px;
+  --dock-h: 0px;
+  --dock-clearance: calc(var(--safe-bottom) + 0.5rem);
+  /* Nothing sits at the bottom, so panes go flush with the screen edge and pad their inside by the inset. */
+  --sheet-bottom-clearance: 0px;
+  --sheet-bottom-padding: var(--safe-bottom);
+  /* Map utilities (Center button, toasts) stay above the home indicator instead of above the HTML Dock. */
+  --map-utility-bottom: calc(var(--safe-bottom) + 0.75rem);
+}
+
+/* MapLibre control corners (zoom/compass top-right) stay out of the Duo side strip and the native Dock column. */
+.maplibregl-ctrl-top-right,
+.maplibregl-ctrl-bottom-right {
+  padding-right: var(--safe-right);
+}
+.maplibregl-ctrl-top-left,
+.maplibregl-ctrl-bottom-left {
+  padding-left: var(--safe-left);
+}
+
+/* The Dock frame: bottom/side gutters are max(0.75rem, safe inset) so the Duo's side strip never covers it. */
+.dock-frame {
+  position: absolute;
+  left: max(0.75rem, calc(var(--safe-left) + 8px));
+  right: max(0.75rem, calc(var(--safe-right) + 8px));
+  bottom: calc(var(--safe-bottom) + 0.75rem);
+}
+
+/* Bottom sheet: stops above the Dock (never covers it), at most 85dvh, and leaves the TopBar visible on short
+   screens. Width matches .tripcast-frame; side padding keeps content out of the Duo strip. Side insets also
+   narrow the box so the sheet is centred in the usable area (no double offset). */
+.sheet-bottom {
+  bottom: var(--sheet-bottom-clearance);
+  padding-bottom: var(--sheet-bottom-padding);
+  max-height: min(70dvh, 85dvh, calc(100dvh - var(--sheet-bottom-clearance) - var(--sheet-top-reserve)));
+  width: calc(100% - var(--safe-left) - var(--safe-right));
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
+  inset-inline: var(--safe-left) var(--safe-right);
+  padding-left: 0;
+  padding-right: 0;
+}
+/* The dimmed backdrop of a bottom sheet also stops above the Dock so the Dock stays visible and tappable. */
+.sheet-backdrop-bottom {
+  bottom: var(--sheet-bottom-clearance);
+}
+@media (max-height: 600px) {
+  .sheet-bottom {
+    max-height: min(70dvh, calc(100dvh - var(--sheet-top-reserve) - var(--sheet-bottom-clearance)));
+  }
+}
+@media (min-width: 960px) {
+  .sheet-bottom {
+    max-width: 480px;
   }
 }
 
@@ -631,7 +722,6 @@ textarea {
   --radius-chip: 999px;
   --radius-button: 14px;
   --radius-sheet: 24px;
-  --safe-top: 14px;
   --topbar-h: 56px;
   --dock-h: 76px;
   --shadow-card: 0 1px 0 rgba(27,42,51,0.06), 0 8px 24px -8px rgba(27,42,51,0.18);

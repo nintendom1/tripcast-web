@@ -41,7 +41,7 @@ const preview: Preview = {
     layout: "fullscreen",
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     viewport: {
-      viewports: { mobile: { name: "Mobile (iPhone-style)", styles: { width: "390px", height: "844px" } }, tablet: { name: "Tablet", styles: { width: "768px", height: "1024px" } } },
+      viewports: { mobile: { name: "Mobile (iPhone-style)", styles: { width: "390px", height: "844px" } }, tablet: { name: "Tablet", styles: { width: "768px", height: "1024px" } }, duoOuter: { name: "duoOuter", styles: { width: "466px", height: "678px" } }, duoOuterLand: { name: "duoOuterLand", styles: { width: "678px", height: "466px" } }, duoInner: { name: "duoInner", styles: { width: "951px", height: "669px" } }, duoInnerTall: { name: "duoInnerTall", styles: { width: "669px", height: "951px" } }, duoSplit: { name: "duoSplit", styles: { width: "475px", height: "669px" } }, narrow382: { name: "narrow382", styles: { width: "382px", height: "678px" } } },
       defaultViewport: "mobile",
     },
   },

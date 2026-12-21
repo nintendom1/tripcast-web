@@ -3,13 +3,32 @@ import WebKit
 
 @objc(BridgeViewController)
 class BridgeViewController: CAPBridgeViewController {
+    private let displayLayoutPlugin = DisplayLayoutPlugin()
+    private let nativeDockPlugin = NativeDockPlugin()
+
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ProvisioningProfilePlugin())
         bridge?.registerPluginInstance(AdaptiveLocationPlugin())
         bridge?.registerPluginInstance(PhotoLibraryPlugin())
+        bridge?.registerPluginInstance(displayLayoutPlugin)
+        bridge?.registerPluginInstance(nativeDockPlugin)
         #if DEBUG
+        DispatchQueue.main.async { [nativeDockPlugin] in
+            MainActor.assumeIsolated { nativeDockPlugin.applyDebugLaunchModel() }
+        }
         applyDebugLogLaunchSwitch()
         #endif
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        displayLayoutPlugin.requestRefresh()
+    }
+
+    // Window size (Split View) and fold regions change during layout; the plugin coalesces and de-duplicates.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        displayLayoutPlugin.requestRefresh()
     }
 
     #if DEBUG

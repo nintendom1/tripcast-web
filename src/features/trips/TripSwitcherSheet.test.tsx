@@ -186,7 +186,7 @@ describe("TripSwitcherSheet: shell", () => {
     setup();
     await openPane();
     const pane = screen.getByRole("dialog", { name: "Trips" });
-    expect(pane).toHaveClass("bottom-0", "inset-x-0", "max-h-[85dvh]", "z-[10]", "pb-[100px]");
+    expect(pane).toHaveClass("bottom-0", "inset-x-0", "max-h-[85dvh]", "z-[10]");
     // The scroll area the card menu measures against. (jsdom drops the `env()` bottom padding it carries.)
     expect(pane.querySelector("[data-trip-pane-scroll]")).toContainElement(screen.getByRole("group", { name: "Filter by status" }));
   });

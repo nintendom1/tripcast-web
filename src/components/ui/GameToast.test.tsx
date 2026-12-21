@@ -39,4 +39,12 @@ describe("GameToast", () => {
     const toast = screen.getByRole("status");
     expect(toast).toHaveStyle({ borderColor: "#6dba4a" });
   });
+
+  it("caps its width to the viewport minus both side safe areas", () => {
+    render(<GameToast title="Badge earned!" />);
+    const cls = screen.getByRole("status").className;
+    expect(cls).toContain("var(--safe-left)");
+    expect(cls).toContain("var(--safe-right)");
+    expect(cls).not.toContain("min-w-[260px]");
+  });
 });

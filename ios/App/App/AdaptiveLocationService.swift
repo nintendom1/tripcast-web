@@ -81,7 +81,7 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
     private var motionState = "unknown"
     private var motionConfidence = "unknown"
     private var motionChangedAt = Date.distantPast
-    private var isApplicationForeground = UIApplication.shared.applicationState == .active
+    private var isApplicationForeground = SceneForeground.isForeground
     private var suppressedBridgeEventCount = 0
     private var startRetryCount = 0
     private var cachedPublishingState: JSObject = [
@@ -459,6 +459,11 @@ final class AdaptiveLocationService: NSObject, CLLocationManagerDelegate {
             return
         }
         coordinateStart(trigger: "foreground", completion: completion)
+    }
+
+    /// Visible again (possibly still unfocused): only deliver bridge events again. Starts nothing.
+    func applicationWillEnterForeground() {
+        isApplicationForeground = true
     }
 
     func applicationDidEnterBackground() {

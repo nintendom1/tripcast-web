@@ -557,7 +557,7 @@ export function PhotoRouletteSheet({
         showBackdrop={false}
         mapAdjacent
         data-role="photo-roulette-sheet"
-        className="z-[11] h-[44dvh] rounded-t-[var(--radius-sheet)] border-0 bg-[var(--bg-paper)] px-0 pt-0 !pb-[100px] shadow-[var(--shadow-card)]"
+        className="z-[11] h-[44dvh] rounded-t-[var(--radius-sheet)] border-0 bg-[var(--bg-paper)] px-0 pt-0 shadow-[var(--shadow-card)]"
         onTransitionEnd={(event) => {
           if (event.target === event.currentTarget && open && !hidden && activeLocation) {
             onMapCoordinate(activeLocation, true);

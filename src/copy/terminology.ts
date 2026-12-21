@@ -46,4 +46,5 @@ export const LABELS = {
     stateTitle: TERMS.travelerState,
     optionsTitle: TERMS.options,
   },
+  calm: { chip: "Calm · tap to wake" },
 } as const;

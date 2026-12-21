@@ -57,6 +57,8 @@ import {
 } from "./liveTrailCache";
 import { useLiveTrailBackfill } from "./useLiveTrailBackfill";
 import { useFreshUntil } from "./useFreshUntil";
+import { useNativeDock } from "../hud/useNativeDock";
+import { fanMenuAnchor } from "../hud/fanMenuAnchor";
 import {
   applyRouteBlock,
   buildFallbackTravelerPathSamples,
@@ -114,6 +116,8 @@ import {
   subscribeNativePublishingTags,
 } from "../../native/nativePublishingSignal";
 import { useTripContext } from "../../providers/TripContextProvider";
+import { isCalmNow, shouldPauseBrowserWatcher } from "../calm/calmMode";
+import { useHeldWhileCalm, useIsCalm } from "../calm/useCalmMode";
 import { useTripConvex, useTripMutation, useTripPaginatedQuery, useTripQuery } from "../../convex/useTrip";
 import { tripErrorInfo } from "../trips/tripSwitchState";
 import { useTripClientKey } from "../trips/privateTripView";
@@ -319,7 +323,7 @@ const REPLAY_SPEED_OPTIONS = [0.5, 1, 2, 5, 10, 20, 30] as const;
 
 
 const BOTTOM_SHEET_ERROR_CLASS =
-  "absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg";
+  "fold-error-bottom absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg";
 const CARD_ERROR_CLASS =
   "grid w-56 gap-3 rounded-md border bg-background/95 p-3 text-xs shadow-md backdrop-blur-sm";
 
@@ -850,6 +854,7 @@ function ReplayCheckpointOverlay({
   return (
     <div
       data-replay-poi=""
+      data-fold-segment="poi"
       className={cn("pointer-events-none absolute inset-x-0 z-[19] flex justify-center px-4", bandClass)}
     >
       <ReplayPoiCard
@@ -2100,10 +2105,11 @@ export default function TripMap({
     markAllRead,
     lastReadAt: journalLastReadAt,
   } = useJournalUnread(journalEvents);
-  const journalUnreadCount = useTripQuery(tripcastApi.journalEvents.getJournalUnreadCount, {
+  const calm = useIsCalm();
+  const journalUnreadCount = useHeldWhileCalm(useTripQuery(tripcastApi.journalEvents.getJournalUnreadCount, calm ? "skip" : {
     token,
     after: journalLastReadAt,
-  });
+  }), calm);
   const unreadCount = journalUnreadCount ?? loadedJournalUnreadCount;
 
   const messages = useTripQuery(tripcastApi.messages.listMessages, { token }) ?? [];
@@ -2111,10 +2117,10 @@ export default function TripMap({
     useMessagingUnread(messages, currentUserId, role, currentSessionId);
   const visibleMessagingUnread = isMessagingOpen ? 0 : messagingUnread;
 
-  const missionBadgeState = useTripQuery(
+  const missionBadgeState = useHeldWhileCalm(useTripQuery(
     tripcastApi.missions.travelerGetMissionBadgeState,
-    role === "traveler" ? { token } : "skip",
-  );
+    role === "traveler" && !calm ? { token } : "skip",
+  ), calm);
   const missionBadgeCount =
     role === "traveler"
       ? missionBadgeState?.proposedCount ?? 0
@@ -3251,6 +3257,36 @@ export default function TripMap({
     setFanOpen((prev) => !prev);
   }
 
+  const dockBadges = {
+    journal: unreadCount,
+    missions: missionBadgeCount,
+    votes: hasUnseenVote ? 1 : 0,
+    votesPulsing: hasUnseenVote,
+    messaging: visibleMessagingUnread,
+    messagingPulsing: visibleMessagingUnread > 0,
+  };
+  // The native Dock (vertical iOS bar) replaces the HTML Dock where `useNativeDock` says so; hidden over full-screen layers.
+  const nativeDock = useNativeDock({
+    active: activeDockTab,
+    fanOpen,
+    showAdd: role === "traveler",
+    showFunds: false,
+    showAchievements: true,
+    addLabel: role === "traveler" ? "Add" : `Propose ${TERMS.mission.toLowerCase()}`,
+    badges: dockBadges,
+    visible:
+      !isPlacementMode &&
+      coordinatePickMode === null &&
+      selectedStoryDetail === null &&
+      !replayActive &&
+      !finaleReplayActive &&
+      !isPhotoRouletteOpen &&
+      selectedCoordinate === null,
+    onSelect: handleDockSelect,
+    onAdd: handleDockAdd,
+  });
+  const fanAnchor = fanMenuAnchor(nativeDock.frame, window.innerWidth);
+
   function handleFanPick(action: FanAction) {
     if (coordinatePickModeRef.current) cancelCoordinatePick();
     music.sfx("tap");
@@ -3975,7 +4011,7 @@ export default function TripMap({
       map.easeTo({
         center: [coordinate.lon, coordinate.lat],
         zoom: Math.max(map.getZoom(), 14),
-        duration: 700,
+        duration: isCalmNow() ? 0 : 700,
         padding: { top: 0, right: 0, bottom: 0, left: 0 },
       });
     },
@@ -4162,7 +4198,8 @@ export default function TripMap({
   const gpsSuppressed = gpsSuppressedUntil !== null;
   gpsSuppressedRef.current = gpsSuppressed;
   const browserWatcherEnabled =
-    !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable());
+    !gpsSuppressed && isAppActive && (!isLocationSharing || !isNativeLocationAvailable())
+    && !shouldPauseBrowserWatcher(calm, isLocationSharing);
 
   // Track location for Travelers. On a native (Capacitor) build, use the
   // background-capable watcher when "Live" is ON; otherwise fall back to
@@ -6155,6 +6192,7 @@ export default function TripMap({
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" as const }}
             role="status"
+            data-fold-segment="toast-map"
             className={cn(
               "absolute bottom-[112px] left-1/2 z-[6] max-w-[calc(100%-24px)] -translate-x-1/2 rounded-md px-4 py-2 text-sm font-medium shadow-lg",
               toastVariant === "mystery"
@@ -6406,7 +6444,7 @@ export default function TripMap({
       {/* Calibration indicator — signals that map sheets won't dismiss on map interaction */}
       {calibration ? (
         <div
-          className="pointer-events-none absolute left-3 top-12 z-[3] flex items-center gap-1.5 rounded-full bg-[var(--flag)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-on-dark)] shadow-[var(--shadow-card)]"
+          className="pointer-events-none absolute left-[calc(var(--safe-left)+0.75rem)] top-12 z-[3] flex items-center gap-1.5 rounded-full bg-[var(--flag)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-on-dark)] shadow-[var(--shadow-card)]"
           role="status"
         >
           <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
@@ -6415,13 +6453,13 @@ export default function TripMap({
       ) : null}
 
       {/* Map utility — center on traveler (replaces the LocateFixed FAB) */}
-      <div className="absolute bottom-[118px] left-1/2 z-[2] -translate-x-1/2 flex flex-col items-center gap-2">
+      <div className="absolute bottom-[var(--map-utility-bottom)] left-1/2 z-[2] -translate-x-1/2 flex flex-col items-center gap-2">
         <BackgroundSaveRetryToast onRetry={handleRetrySave} />
         <BackgroundUploadBar />
       </div>
 
       <MapCenterButton
-        className="absolute bottom-[118px] right-3 z-[2]"
+        className="absolute bottom-[var(--map-utility-bottom)] right-[calc(var(--safe-right)+0.75rem)] z-[2]"
         active={isFollowing}
         onClick={handleCenterLocation}
       />
@@ -6444,7 +6482,8 @@ export default function TripMap({
       </FeatureBoundary>
 
       {/* Bottom Dock */}
-      <div className="pointer-events-none absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-[20] tripcast-frame">
+      {!nativeDock.active ? (
+      <div className="pointer-events-none dock-frame z-[20] tripcast-frame">
         <Dock
           active={activeDockTab}
           onSelect={handleDockSelect}
@@ -6464,6 +6503,7 @@ export default function TripMap({
           }}
         />
       </div>
+      ) : null}
 
       <FanMenu
         open={fanOpen && role === "traveler"}
@@ -6473,6 +6513,8 @@ export default function TripMap({
           setFanOpen(false);
         }}
         onPick={handleFanPick}
+        className={fanAnchor?.className}
+        style={fanAnchor?.style}
       />
 
       {canWrite && photoRouletteAvailable ? (

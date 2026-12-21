@@ -9,6 +9,9 @@ import { useFollowQueue, type AgentOpenRequest } from "./features/agents/followQ
 import { getFollowEdits, getSwitchTrips, useFollowEdits } from "./features/agents/followEditsSetting";
 import { useAgentWrites } from "./features/agents/useAgentWrites";
 import { useIsBusy } from "./features/agents/useIsBusy";
+import { CalmChip } from "./features/calm/CalmChip";
+import { useCalmMode } from "./features/calm/useCalmMode";
+import { useDisplayLayout } from "./features/display/displayLayout";
 import { useTripMutation, useTripQuery } from "./convex/useTrip";
 import {
   clearStoredSession,
@@ -22,6 +25,7 @@ import LoginModal from "./features/auth/LoginModal";
 import type { OptionsView } from "./features/options/OptionsSheet";
 import type { ConnectTarget } from "./features/agents/ConnectAgentPage";
 import { TopBar, TripTicker, useTicker } from "./features/hud";
+import { FoldBand } from "./features/display/FoldBand";
 import { PendingBreadcrumbPauseDialog } from "./features/hud/PendingBreadcrumbPauseDialog";
 import { SessionVerificationLiveControl } from "./features/auth/SessionVerificationLiveControl";
 import { markLocalIntroSeen } from "./features/onboarding/introUtils";
@@ -367,6 +371,7 @@ function ConnectedApp() {
   }, [gpsSuppressedUntil]);
 
   useInteractionLogger();
+  useCalmMode(useDisplayLayout().split);
 
   // Where Follow AI Edits must not open anything (the map reports its own).
   useIsBusy({
@@ -984,6 +989,8 @@ function ConnectedApp() {
   return signedIn(
     <BackgroundSaveProvider token={session.token}>
     <div className="relative flex flex-col h-dvh">
+      <CalmChip />
+      <FoldBand />
       <TravelerThemeBridge token={session.token} role={role} />
       <div className={isPickerActive ? "invisible pointer-events-none h-0 overflow-hidden" : undefined}>
         <TopBar

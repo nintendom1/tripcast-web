@@ -9,8 +9,9 @@ iterate against measurements rather than vibes.
 
 - **Playwright, not the Chrome plugin.** `@playwright/test` + `playwright` are already
   dev dependencies; the Chromium build is installed. Do not use `mcp__claude-in-chrome__*`.
-- **Mobile-first.** Primary viewport is **390×844** (390px wide is the contract). Spot-check
-  desktop only when the change is desktop-specific.
+- **Mobile-first.** Primary viewport is **390×844** (390px wide is the contract). Duo
+  (Storybook viewports): `duoOuter` 466×678, `duoOuterLand` 678×466, `duoInner` 951×669,
+  `duoInnerTall` 669×951, `duoSplit` 475×669, `narrow382` 382×678. Desktop: only if desktop-specific.
 - **Measure, don't guess.** Pixel-tuning overlay/centering from a blurry screenshot is slow and
   wrong. Read `getBoundingClientRect()` for the elements that must not collide, and assert the
   numeric relationships (e.g. `card.bottom < pin.top`). Use screenshots to confirm composition,
@@ -143,8 +144,7 @@ const sync = await page.evaluate(() => window.__tripPathSync ?? null);
 // "setData"/"addLayer" with the expected feature count = applied; "deferred"/"skip" = dropped.
 ```
 
-This pinned the replay-exit trail bug in one run: post-exit the layer reported `deferred:once-load`
-(update dropped) even though React had recomputed the full trail. Lesson: **MapLibre's
+Lesson from a replay-exit trail bug: **MapLibre's
 `map.isStyleLoaded()` is unreliable** (can read `false` on a perfectly updatable map), and
 `map.once("load", …)` only fires once — don't gate source `setData` on either. Remove the `__*` hook
 when done.
@@ -167,7 +167,7 @@ territory. These runs need **no** `--use-gl` args; there's no map canvas to rast
 ## Durable hooks already in place
 
 `data-replay-hud`, `data-replay-poi`, `data-finale-banner`, `data-finale-header`, and
-`data-replay-toggle` (the top-right Replay on/off pill) are stable selectors — prefer them over
+`data-replay-toggle` (top-right Replay pill) are stable selectors — prefer them over
 Tailwind-class matching.
 
 ## Boot/login snippet (Traveler)

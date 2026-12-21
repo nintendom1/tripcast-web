@@ -27,6 +27,7 @@ import {
   SheetContent,
   SheetTitle,
 } from "../../components/ui/sheet";
+import { useIsCompactWidth } from "../../lib/useIsCompactWidth";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -206,6 +207,7 @@ export default function JournalSheet({
   const [storyLon, setStoryLon] = useState<number | undefined>(undefined);
   const [storyImageFile, setStoryImageFile] = useState<File | null>(null);
   const [storyImagePreviewUrl, setStoryImagePreviewUrl] = useState<string | null>(null);
+  const isCompactWidth = useIsCompactWidth();
   const [storyImageSize, setStoryImageSize] = useState<StoryImageSize>("medium");
   const [storyHappenedAt, setStoryHappenedAt] = useState<string>(() => toLocalDatetimeInputValue(new Date()));
   const [storyMetadata, setStoryMetadata] = useState<ImageMetadata | null>(null);
@@ -256,10 +258,10 @@ export default function JournalSheet({
     setCreateError(null);
     setStoryImageFile(null);
     setStoryImagePreviewUrl(null);
-    setStoryImageSize(window.innerWidth < 640 ? "compact" : "medium");
+    setStoryImageSize(isCompactWidth ? "compact" : "medium");
     setStoryHappenedAt(toLocalDatetimeInputValue(new Date()));
     setStoryMetadata(null);
-  }, [open]);
+  }, [open, isCompactWidth]);
   useEffect(() => {
     return () => {
       if (storyImagePreviewUrl) URL.revokeObjectURL(storyImagePreviewUrl);
