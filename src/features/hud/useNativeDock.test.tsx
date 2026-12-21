@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   platform: { native: true, plugin: true },
-  layout: { verticalBarEdge: "right" as "left" | "right" | null },
+  layout: { verticalBarEdge: "right" as "left" | "right" | null, pose: "closed" as string },
   plugin: {
     setModel: vi.fn(),
     getFrame: vi.fn(),
@@ -52,6 +52,7 @@ beforeEach(() => {
   mocks.platform.native = true;
   mocks.platform.plugin = true;
   mocks.layout.verticalBarEdge = "right";
+  mocks.layout.pose = "closed";
   window.localStorage.clear();
   Object.defineProperty(window, "innerHeight", { value: 678, configurable: true, writable: true });
   listeners.clear();
@@ -81,6 +82,8 @@ describe("useNativeDock conditions", () => {
     ["plugin missing", () => { mocks.platform.plugin = false; }],
     ["localStorage off", () => { window.localStorage.setItem("tripcast.nativeDock", "off"); }],
     ["no vertical bar", () => { mocks.layout.verticalBarEdge = null; }],
+    ["book pose", () => { mocks.layout.pose = "book"; }],
+    ["laptop pose", () => { mocks.layout.pose = "laptop"; }],
     ["466 tall", () => { (window as { innerHeight: number }).innerHeight = 466; }],
   ];
   it.each(cases)("is inactive when %s", async (_n, apply) => {
@@ -107,6 +110,23 @@ describe("useNativeDock behaviour", () => {
     const { result } = await mount();
     expect(result.current.active).toBe(false);
     warn.mockRestore();
+  });
+
+  it("retries hiding the native bar when the first hide fails, so it cannot stay up beside the HTML Dock", async () => {
+    const { unmount } = await mount();
+    mocks.plugin.setModel.mockReset().mockRejectedValueOnce(new Error("busy")).mockResolvedValue({ applied: true });
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    const hides = mocks.plugin.setModel.mock.calls.filter(([m]) => (m as { visible: boolean }).visible === false);
+    expect(hides.length).toBe(2);
+  });
+
+  it("stops retrying the hide after a few attempts", async () => {
+    const { unmount } = await mount();
+    mocks.plugin.setModel.mockReset().mockRejectedValue(new Error("down"));
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(mocks.plugin.setModel.mock.calls.length).toBe(4);
   });
 
   it("routes select and add to the same handlers", async () => {
