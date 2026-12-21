@@ -28,7 +28,7 @@ export function PendingBreadcrumbPauseDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[101] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--line-soft)] bg-[var(--bg-card)] p-5 shadow-xl">
+        <Dialog.Popup data-fold-segment="dialog" className="fixed left-1/2 top-1/2 z-[101] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--line-soft)] bg-[var(--bg-card)] p-5 shadow-xl">
           <Dialog.Title className="font-[var(--font-display)] text-base font-bold text-[var(--ink-1)]">
             Pause with saved breadcrumbs?
           </Dialog.Title>

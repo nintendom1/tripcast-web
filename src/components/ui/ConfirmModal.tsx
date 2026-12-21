@@ -37,6 +37,7 @@ export function ConfirmModal({
         <Dialog.Backdrop data-sheet-nested-dialog className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm" />
         <Dialog.Popup
           data-sheet-nested-dialog
+          data-fold-segment="dialog"
           className={cn(
             "fixed left-1/2 top-1/2 z-[101] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2",
             "rounded-2xl border border-[var(--line-soft)] bg-[var(--bg-card)] p-5 shadow-xl",

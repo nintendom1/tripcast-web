@@ -45,6 +45,7 @@ export default function LoginModal({
           )}
         />
         <Dialog.Popup
+          data-fold-segment="dialog"
           className={cn(
             "fixed left-1/2 top-[calc(50%+(env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))/2)] z-50 flex max-h-[calc(100dvh-1rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-[calc(100vw-2rem)] max-w-[400px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-3xl p-1 shadow-2xl outline-none transition duration-200 ease-out",
             "data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",

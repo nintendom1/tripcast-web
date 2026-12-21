@@ -26,17 +26,33 @@ describe("fold pose CSS", () => {
   it("laptop: map stops at the fold top, bottom sheets and side sheets start below the fold band", () => {
     const map = rule('html[data-pose="laptop"] section[aria-label="Checkpoint map"] > .maplibregl-map');
     expect(map).toContain("inset: 0 0 calc(100dvh - var(--fp-top)) 0");
-    expect(rule('html[data-pose="laptop"] .sheet-bottom')).toContain("var(--fp-bottom)");
-    expect(rule('html[data-pose="laptop"] .sheet-bottom')).toContain("var(--dock-clearance)");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="sheet-bottom"]')).toContain("var(--fp-bottom)");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="sheet-bottom"]')).toContain("var(--dock-clearance)");
     expect(rule('html[data-pose="laptop"] .sheet-backdrop-bottom')).toContain("top: var(--fp-bottom)");
-    expect(rule('html[data-pose="laptop"] [role="dialog"][class*="inset-y-0"]')).toContain("top: var(--fp-bottom)");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="sheet-side"]')).toContain("top: var(--fp-bottom)");
+  });
+
+  it("selects only data-fold-segment hooks, never Tailwind class substrings", () => {
+    expect(css).not.toMatch(/\[class[*^$~|]?=/);
+  });
+
+  it("centred dialogs sit in the HUD half (book) or the bottom segment (laptop), never over the band", () => {
+    expect(rule('html[data-pose="book"] [data-fold-segment="dialog"]')).toContain("var(--fp-hud-left)");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="dialog"]')).toContain("var(--fp-bottom)");
+    expect(rule('html[data-pose="book"] [data-fold-segment="dialog-frame"]')).toContain("padding-left");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="dialog-frame"]')).toContain("var(--fp-bottom)");
+  });
+
+  it("map cards (POI, replay HUD, error card) are segmented like the Dock", () => {
+    expect(rule('html[data-pose="book"] [data-fold-segment="replay-hud"]')).toContain("var(--fp-hud-left)");
+    expect(rule('html[data-pose="laptop"] [data-fold-segment="poi"]')).toContain("var(--fp-top)");
   });
 
   it("book: the HUD frame, bottom sheets and toasts start right of the fold, via one variable pair", () => {
     expect(rule('html[data-pose="book"]')).toContain("--fp-hud-left: calc(var(--fp-fold-left) + var(--fp-fold-width))");
     expect(rule('html[data-pose="book"] .tripcast-frame')).toContain("margin-left: var(--fp-hud-left)");
-    expect(rule('html[data-pose="book"] .sheet-bottom')).toContain("var(--fp-hud-left)");
-    expect(rule('html[data-pose="book"] [role="status"][class*="bottom-[112px]"]')).toContain("var(--fp-hud-left)");
+    expect(rule('html[data-pose="book"] [data-fold-segment="sheet-bottom"]')).toContain("var(--fp-hud-left)");
+    expect(rule('html[data-pose="book"] [data-fold-segment="toast-map"]')).toContain("var(--fp-hud-left)");
   });
 
   it("falls back to a 40px band at the viewport middle when the fold rect is missing", () => {

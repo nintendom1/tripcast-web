@@ -4,7 +4,47 @@ import { Sheet, SheetBody, SheetContent, SheetTitle } from "../../components/ui/
 import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { Dock } from "../hud/Dock";
 import { TopBar } from "../hud/TopBar";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
+import ReplayPoiCard from "../map/ReplayPoiCard";
+import { TripReplayHud } from "../map/TripReplayHud";
 import { FoldBand } from "./FoldBand";
+
+type Overlay =
+  | "confirm"
+  | "top-sheet"
+  | "side-sheet"
+  | "poi"
+  | "replay-hud"
+  | "toast-agent"
+  | "error-bottom"
+  | "dialog-frame";
+
+const noop = () => {};
+
+/** Overlays that live in the map section, mirroring the real parents (TripMap). */
+function MapOverlay({ overlay }: { overlay: Overlay }) {
+  if (overlay === "poi")
+    return (
+      <div data-replay-poi="" data-fold-segment="poi" className="pointer-events-none absolute inset-x-0 z-[19] flex justify-center px-4 bottom-[52%]">
+        <ReplayPoiCard imageUrl={null} photoPending={false} title="Checkpoint" note="A note" tilt={0} onClick={noop} />
+      </div>
+    );
+  if (overlay === "replay-hud")
+    return (
+      <TripReplayHud
+        playheadIndex={1} endIndex={5} currentPinKind="checkpoint" currentPinTime={0} speed={1} windowLabel="Full trip"
+        isPaused onTogglePause={noop} onRestart={noop} onNext={noop} onPrevious={noop} onScrub={noop}
+        onOpenDateSheet={noop} onOpenSettings={noop} onClose={noop}
+      />
+    );
+  if (overlay === "error-bottom")
+    return (
+      <div role="alert" className="fold-error-bottom absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg">
+        <button type="button" className="min-h-11">Retry</button>
+      </div>
+    );
+  return null;
+}
 
 /**
  * Partly open iPhone Duo. Book = 951x669 with the fold at x 455.5, w 40; laptop = 669x951 with the fold at
@@ -35,7 +75,7 @@ function useFoldPose(pose: Pose | null) {
   }, [pose]);
 }
 
-function Scene({ pose, sheet, toast }: { pose: Pose | null; sheet: "none" | "short" | "long"; toast?: boolean }) {
+function Scene({ pose, sheet, toast, overlay }: { pose: Pose | null; sheet: "none" | "short" | "long"; toast?: boolean; overlay?: Overlay }) {
   useFoldPose(pose);
   return (
     <TripContextTestProvider>
@@ -53,12 +93,42 @@ function Scene({ pose, sheet, toast }: { pose: Pose | null; sheet: "none" | "sho
           {toast ? (
             <div
               role="status"
+              data-fold-segment="toast-map"
               className="absolute bottom-[112px] left-1/2 z-[6] max-w-[calc(100%-24px)] -translate-x-1/2 rounded-md bg-[var(--bg-card)] px-4 py-2 text-sm font-medium shadow-lg"
             >
               Map service resumed.
             </div>
           ) : null}
+          {overlay ? <MapOverlay overlay={overlay} /> : null}
         </section>
+        {overlay === "confirm" ? (
+          <ConfirmModal open onOpenChange={noop} title="Delete?" description="Sure?" onConfirm={noop} />
+        ) : null}
+        {overlay === "top-sheet" || overlay === "side-sheet" ? (
+          <Sheet open modal={false}>
+            <SheetContent side={overlay === "top-sheet" ? "top" : "right"} showBackdrop={false}>
+              <SheetTitle className="p-4">Sheet</SheetTitle>
+              <SheetBody>
+                {Array.from({ length: 40 }, (_, i) => (
+                  <p key={i}><button type="button" className="min-h-11 rounded border px-3">Line {i}</button></p>
+                ))}
+              </SheetBody>
+            </SheetContent>
+          </Sheet>
+        ) : null}
+        {overlay === "toast-agent" ? (
+          <div data-fold-segment="toast-agent" className="pointer-events-none fixed inset-x-3 bottom-[calc(112px+env(safe-area-inset-bottom,0px))] z-[70] flex flex-col items-center gap-2">
+            <div role="status" className="pointer-events-auto rounded-md border bg-background px-4 py-2"><button type="button">Undo</button></div>
+          </div>
+        ) : null}
+        {overlay === "dialog-frame" ? (
+          <div data-fold-segment="dialog-frame" className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4 py-6">
+            <section role="dialog" aria-modal="true" className="flex max-h-[82dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border bg-background">
+              <button type="button" className="min-h-11">Close</button>
+              <div className="h-[900px]" />
+            </section>
+          </div>
+        ) : null}
         {sheet !== "none" ? (
           <Sheet open modal={false}>
             <SheetContent side="bottom" showBackdrop={false} mapAdjacent>
@@ -90,3 +160,21 @@ export const LaptopLongSheet: StoryObj = { render: () => <Scene pose="laptop" sh
 export const LaptopShortSheet: StoryObj = { render: () => <Scene pose="laptop" sheet="short" /> };
 /** Regular state: no pose attribute. Must look identical with and without the fold CSS. */
 export const NoPoseDock: StoryObj = { render: () => <Scene pose={null} sheet="short" toast /> };
+
+/** One story per pose x overlay (ids: layout-foldposes--overlay-book-confirm etc.), used by the fold-band measure. */
+export const OverlayBookConfirm: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="confirm" /> };
+export const OverlayBookTopSheet: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="top-sheet" /> };
+export const OverlayBookSideSheet: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="side-sheet" /> };
+export const OverlayBookPoi: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="poi" /> };
+export const OverlayBookReplayHud: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="replay-hud" /> };
+export const OverlayBookToastAgent: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="toast-agent" /> };
+export const OverlayBookErrorBottom: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="error-bottom" /> };
+export const OverlayBookDialogFrame: StoryObj = { render: () => <Scene pose="book" sheet="none" overlay="dialog-frame" /> };
+export const OverlayLaptopConfirm: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="confirm" /> };
+export const OverlayLaptopTopSheet: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="top-sheet" /> };
+export const OverlayLaptopSideSheet: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="side-sheet" /> };
+export const OverlayLaptopPoi: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="poi" /> };
+export const OverlayLaptopReplayHud: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="replay-hud" /> };
+export const OverlayLaptopToastAgent: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="toast-agent" /> };
+export const OverlayLaptopErrorBottom: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="error-bottom" /> };
+export const OverlayLaptopDialogFrame: StoryObj = { render: () => <Scene pose="laptop" sheet="none" overlay="dialog-frame" /> };

@@ -113,6 +113,7 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
         <Dialog.Popup
           ref={ref}
           data-sheet-nested-dialog={nestedMark}
+          data-fold-segment={side === "bottom" ? "sheet-bottom" : side === "top" ? "sheet-top" : "sheet-side"}
           className={cn(
             "fixed z-50 flex flex-col bg-background shadow-xl",
             mapAdjacent && "z-[10]",

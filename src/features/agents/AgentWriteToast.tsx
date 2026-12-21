@@ -104,7 +104,7 @@ export function AgentWriteToasts({ token, onOpen, onShowAll }: {
   if (items.length === 0) return null;
   const more = items.length - MAX_STACKED;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-3 bottom-[calc(112px+env(safe-area-inset-bottom,0px))] z-[70] flex flex-col items-center gap-2">
+    <div data-fold-segment="toast-agent" className="pointer-events-none fixed inset-x-3 bottom-[calc(112px+env(safe-area-inset-bottom,0px))] z-[70] flex flex-col items-center gap-2">
       {items.slice(0, MAX_STACKED).map((item) => (
         <Toast
           key={item.key}

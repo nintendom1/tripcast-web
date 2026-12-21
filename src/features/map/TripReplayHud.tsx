@@ -63,6 +63,7 @@ export function TripReplayHud({
       transition={{ duration: 0.18, ease: "easeOut" }}
       className="pointer-events-auto absolute bottom-[88px] left-1/2 z-[21] flex w-[calc(100%-24px-var(--safe-left)-var(--safe-right))] max-w-[390px] ml-[calc((var(--safe-left)-var(--safe-right))/2)] -translate-x-1/2 flex-col gap-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--bg-card)]/80 p-3 text-[var(--ink-1)] shadow-[var(--shadow-card)] backdrop-blur-2xl"
       role="group"
+      data-fold-segment="replay-hud"
       aria-label="Trip Replay"
       data-replay-hud=""
     >

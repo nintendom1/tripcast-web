@@ -15,8 +15,10 @@
    the left half shows the map. To flip to the left half, change the two --fp-hud-* lines below to:
      --fp-hud-left: 0px;  --fp-hud-right: calc(100vw - var(--fp-fold-left));
 
-   Known gaps (no styling hook in the owned files): centered dialogs/modals, and the top-sheet in book pose is
-   moved by class match. See the P3 report Requests. */
+   Hooks: components carry data-fold-segment="sheet-bottom|sheet-top|sheet-side|toast-map|toast-agent|poi|
+   replay-hud|diagnostics|dialog|dialog-frame" (plus class .fold-error-bottom, .sheet-backdrop-bottom). Rules
+   select only these hooks, never Tailwind class substrings. Rule: nothing interactive sits on the fold band;
+   only the map and full-screen blocking backdrops may cross it. */
 
 html[data-pose="book"],
 html[data-pose="laptop"] {
@@ -44,24 +46,24 @@ html[data-pose="laptop"] section[aria-label="Checkpoint map"] > .maplibregl-map 
   min-height: 0;
 }
 
-html[data-pose="laptop"] .sheet-bottom {
+html[data-pose="laptop"] [data-fold-segment="sheet-bottom"] {
   max-height: max(0px, calc(100dvh - var(--fp-bottom) - var(--dock-clearance) - 8px));
 }
 html[data-pose="laptop"] .sheet-backdrop-bottom {
   top: var(--fp-bottom);
 }
 /* Side sheets (fixed, inset-y-0): bottom segment only. */
-html[data-pose="laptop"] [role="dialog"][class*="inset-y-0"] {
+html[data-pose="laptop"] [data-fold-segment="sheet-side"] {
   top: var(--fp-bottom);
   bottom: 0;
   height: auto;
 }
 /* Top sheets: top segment only. */
-html[data-pose="laptop"] [role="dialog"][class*="rounded-b-xl"] {
+html[data-pose="laptop"] [data-fold-segment="sheet-top"] {
   max-height: calc(var(--fp-top) - 8px);
 }
 /* Map toast (absolute in the map section, bottom-[112px]): top segment, just above the fold. */
-html[data-pose="laptop"] [role="status"][class*="bottom-[112px]"] {
+html[data-pose="laptop"] [data-fold-segment="toast-map"] {
   bottom: calc(100dvh - var(--fp-top) + 12px);
 }
 
@@ -71,26 +73,69 @@ html[data-pose="book"] .tripcast-frame {
   margin-left: var(--fp-hud-left);
   margin-right: var(--fp-hud-right);
 }
-html[data-pose="book"] .sheet-bottom {
+html[data-pose="book"] [data-fold-segment="sheet-bottom"] {
   left: max(var(--safe-left), var(--fp-hud-left));
   right: calc(var(--safe-right) + var(--fp-hud-right));
   width: auto;
   margin-left: 0;
   margin-right: 0;
 }
-html[data-pose="book"] [role="dialog"][class*="rounded-b-xl"] {
+html[data-pose="book"] [data-fold-segment="sheet-top"] {
   left: max(var(--safe-left), var(--fp-hud-left));
   right: calc(var(--safe-right) + var(--fp-hud-right));
 }
 /* Map toast: centred in the HUD half instead of the screen (the screen centre is the fold). */
-html[data-pose="book"] [role="status"][class*="bottom-[112px]"] {
+html[data-pose="book"] [data-fold-segment="toast-map"] {
   left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
   max-width: calc(100% - var(--fp-hud-left) - var(--fp-hud-right) - 24px);
 }
 /* Agent write toast (fixed, inset-x-3): HUD half. */
-html[data-pose="book"] div[class*="fixed"][class*="inset-x-3"][class*="bottom-[calc(112px"] {
+html[data-pose="book"] [data-fold-segment="toast-agent"] {
   left: calc(var(--fp-hud-left) + 0.75rem);
   right: calc(var(--fp-hud-right) + 0.75rem);
+}
+
+/* ---------- Centred dialogs: centre in the HUD half (book) or the bottom segment (laptop) ---------- */
+
+html[data-pose="book"] [data-fold-segment="dialog"] {
+  left: calc(var(--fp-hud-left) + (100vw - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+  max-width: calc(100vw - var(--fp-hud-left) - var(--fp-hud-right) - 2rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog"] {
+  top: calc(var(--fp-bottom) + (100dvh - var(--fp-bottom)) / 2);
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - 1rem));
+  overflow-y: auto;
+}
+/* Full-screen grid wrapper (the backdrop itself may cover the fold; its dialog box may not). */
+html[data-pose="book"] [data-fold-segment="dialog-frame"] {
+  padding-left: calc(var(--fp-hud-left) + 1rem);
+  padding-right: calc(var(--fp-hud-right) + 1rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog-frame"] {
+  padding-top: calc(var(--fp-bottom) + 1.5rem);
+}
+html[data-pose="laptop"] [data-fold-segment="dialog-frame"] > [role="dialog"] {
+  max-height: calc(100dvh - var(--fp-bottom) - 3rem);
+}
+
+/* ---------- Bottom-anchored map cards: Dock-like segmenting ---------- */
+
+html[data-pose="book"] [data-fold-segment="replay-hud"] {
+  left: calc(var(--fp-hud-left) + (100% - var(--fp-hud-left) - var(--fp-hud-right)) / 2);
+  max-width: calc(100% - var(--fp-hud-left) - var(--fp-hud-right) - 24px);
+}
+html[data-pose="book"] [data-fold-segment="poi"],
+html[data-pose="book"] .fold-error-bottom {
+  left: var(--fp-hud-left);
+  right: var(--fp-hud-right);
+}
+/* Laptop: the POI card (replay) sits in the top (map) segment, just above the fold. */
+html[data-pose="laptop"] [data-fold-segment="poi"] {
+  bottom: calc(100dvh - var(--fp-top) + 12px);
+}
+html[data-pose="laptop"] [data-fold-segment="diagnostics"],
+html[data-pose="laptop"] .fold-error-bottom {
+  max-height: max(0px, calc(100dvh - var(--fp-bottom) - 8px));
 }
 
 /* ---------- Dev fold band (FoldBand.tsx; hidden unless ?foldBand=1 or data-fold-band) ---------- */

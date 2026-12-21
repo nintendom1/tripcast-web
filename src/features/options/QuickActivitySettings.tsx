@@ -159,7 +159,7 @@ function DiffModal({
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-sm transition-all" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-[120] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-lg bg-[var(--bg-paper)] p-6 shadow-2xl outline-none transition-all focus-visible:ring-2 focus-visible:ring-[var(--flag)]">
+        <Dialog.Popup data-fold-segment="dialog" className="fixed left-1/2 top-1/2 z-[120] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-lg bg-[var(--bg-paper)] p-6 shadow-2xl outline-none transition-all focus-visible:ring-2 focus-visible:ring-[var(--flag)]">
           <div className="mb-4 flex items-center justify-between">
             <Dialog.Title className="font-[var(--font-display)] text-xl font-bold text-[var(--ink-1)]">
               {title}

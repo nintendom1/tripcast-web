@@ -52,6 +52,7 @@ export default function MotionDiagnosticsModal({
     <motion.div
       {...PANEL_MOTION}
       data-role="motion-diagnostics-modal"
+      data-fold-segment="diagnostics"
       className="absolute inset-x-0 bottom-0 z-[20] flex max-h-[85dvh] flex-col rounded-t-[var(--radius-sheet)] border-0 bg-[var(--bg-paper)] shadow-[var(--shadow-card)]"
     >
       <div className="flex flex-none items-center justify-between border-b border-[var(--line-soft)] px-4 py-3">
