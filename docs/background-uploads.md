@@ -16,8 +16,7 @@ Enable a "fire and forget" experience for saving pins. When a traveler taps "Sav
 - **BackgroundSaveRetryToast**: A persistent error notification that appears if an upload fails. It allows the user to re-open the `AddCheckpointSheet` with their data intact.
 
 ### 3. iOS Integration (Live Activities)
-- A Capacitor bridge (`LiveActivityPlugin.swift`) is provided to start and update Live Activities for the Dynamic Island.
-- Requires a manual Xcode target setup (see `docs/ios-live-activities-setup.md`).
+- `ios/App/App/LiveActivityController.swift` starts and updates the Live Activity for the Dynamic Island; the widget lives in `ios/App/TripCastLiveActivity/`.
 
 ## Strategy for Maintenance
 - **Image Persistence**: We store the raw `Blob` in IndexedDB. Be careful with storage limits, though modern browsers handle several hundred MBs easily.
