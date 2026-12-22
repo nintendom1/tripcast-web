@@ -22,14 +22,10 @@ import { TripReplayHud } from "./TripReplayHud";
 import {
   ProgressiveReplaySession,
   replayTransitionMs,
-  REPLAY_PREFETCH_SECONDS,
-  REPLAY_TARGET_BUFFER_SECONDS,
   clearReplayResume,
-  estimateReplayBufferMs,
   readLegacyReplayResume,
   readReplayResume,
   setReplayCacheIdentity,
-  writeReplayResume,
   type ReplayPin,
   type ReplaySessionSnapshot,
   type ReplaySource,
@@ -187,6 +183,8 @@ import {
 import { CloakingPinSheet } from "./CloakingPinSheet";
 import { ConvexCheckpointSheet, type StoryPrefill } from "./ConvexCheckpointSheet";
 import { ReplayCheckpointOverlay } from "./ReplayCheckpointOverlay";
+import { useReplayCamera } from "./useReplayCamera";
+import { useReplayClock } from "./useReplayClock";
 import {
   AccuracyCircle,
   CheckpointMarkers,
@@ -216,8 +214,6 @@ import {
 } from "./mapCamera";
 import { createMapFailureStats, mapLibreErrorDetails, mapResourceKind } from "./mapErrors";
 import {
-  advanceReplayIndex,
-  FINALE_FIT_MAX_ZOOM,
   FINALE_REPLAY_SPEED,
   formatReplayDate,
   REPLAY_CHECKPOINT_DWELL_MS,
@@ -1292,103 +1288,25 @@ export default function TripMap({
     clearCompletedNativeDrain();
   }, [nativePublishingState.completedDrainCount, showToast]);
 
-  useEffect(() => {
-    if (!replayActive || replayPlayheadIndex === null || replayPaused) return;
-
-    if (replaySessionState.hasMore && replayPlayheadIndex >= replayPins.length - 1) {
-      replayIntendedToPlayRef.current = true;
-      if (replayBufferStartedAtRef.current === null) {
-        replayBufferStartedAtRef.current = performance.now();
-        log.logMap("replay:buffer:start", {
-          reason: "loaded-edge",
-          playhead: replayPlayheadIndex,
-          pins: replayPins.length,
-        });
-      }
-      setReplayBuffering(true);
-      setReplayPaused(true);
-      return;
-    }
-
-    // Variable beat: breadcrumb beats tick at REPLAY_BASE_BEAT_MS; checkpoint
-    // beats dwell longer so the POI overlay can breathe. Both scale by replaySpeed.
-    const pin = replayPlayheadIndex < replayPins.length ? replayPins[replayPlayheadIndex] : null;
-    const isAtEnd = replayPlayheadIndex >= replayEndIndex;
-    const beatMs = isAtEnd
-      ? 5000 // Pause for 5 seconds at the end before looping
-      : replayTransitionMs(pin ?? undefined, replayPins[(replayPlayheadIndex ?? 0) + 1], effectiveReplaySpeed, replayBeatMs);
-
-    // At high speed the beat floors at 60ms, so advance several breadcrumbs per beat
-    // (without skipping stories) to make higher multipliers genuinely traverse faster.
-    const step = pin?.compact ? 1 : replayPinStep(effectiveReplaySpeed);
-    const timeout = window.setTimeout(() => {
-      setReplayPlayheadIndex((current) => {
-        if (current === null) return current;
-        if (current >= replayEndIndex) {
-          // Loop back to start
-          snappedReplayEventRef.current = null;
-          return 0;
-        }
-        return advanceReplayIndex(current, replayPins, replayEndIndex, step);
-      });
-    }, beatMs);
-    return () => window.clearTimeout(timeout);
-  }, [replayActive, replayPlayheadIndex, replayEndIndex, replayPins, replaySessionState.hasMore, effectiveReplaySpeed, replayPaused, log]);
-
-  const requestReplayMore = useCallback(async (reason: "low-buffer" | "loaded-edge" | "next" | "retry") => {
-    const session = replaySessionRef.current;
-    if (!session || !session.snapshot().hasMore) return;
-    const bufferBeforeMs = estimateReplayBufferMs(
-      session.snapshot().pins,
-      replayPlayheadIndex ?? 0,
-      effectiveReplaySpeed,
-      replayBeatMs,
-      replayPinStep,
-    );
-    log.logMap("replay:load:trigger", {
-      reason,
-      playhead: replayPlayheadIndex,
-      pins: session.snapshot().pins.length,
-      bufferBeforeMs,
-    });
-    let next = session.snapshot();
-    do {
-      next = await session.loadMore(reason);
-      // The session ended while this page loaded (a view change, a new replay): drop the page.
-      if (replaySessionRef.current !== session) return;
-      setReplaySessionState({ ...next });
-      if (next.error) break;
-    } while (
-      next.hasMore &&
-      estimateReplayBufferMs(
-        next.pins,
-        replayPlayheadIndex ?? 0,
-        effectiveReplaySpeed,
-        replayBeatMs,
-        replayPinStep,
-      ) < REPLAY_TARGET_BUFFER_SECONDS * 1_000
-    );
-    if (replayBufferStartedAtRef.current !== null) {
-      log.logMap("replay:buffer:end", {
-        reason,
-        durationMs: Math.round(performance.now() - replayBufferStartedAtRef.current),
-        playhead: replayPlayheadIndex,
-        pins: next.pins.length,
-        bufferAfterMs: estimateReplayBufferMs(next.pins, replayPlayheadIndex ?? 0, effectiveReplaySpeed, replayBeatMs, replayPinStep),
-        error: next.error !== null,
-      });
-      replayBufferStartedAtRef.current = null;
-    }
-    setReplayBuffering(false);
-    if (next.error) {
-      setReplayPaused(true);
-      return;
-    }
-    if (replayIntendedToPlayRef.current) {
-      replayIntendedToPlayRef.current = false;
-      setReplayPaused(false);
-    }
-  }, [effectiveReplaySpeed, log, replayPlayheadIndex]);
+  const requestReplayMore = useReplayClock({
+    log,
+    replayPins,
+    replayEndIndex,
+    replayActive,
+    replayPlayheadIndex,
+    setReplayPlayheadIndex,
+    replayPaused,
+    setReplayPaused,
+    replayBuffering,
+    setReplayBuffering,
+    effectiveReplaySpeed,
+    replaySessionState,
+    setReplaySessionState,
+    replaySessionRef,
+    replayBufferStartedAtRef,
+    replayIntendedToPlayRef,
+    snappedReplayEventRef,
+  });
 
   const startReplaySession = useCallback(async (
     source: ReplaySource,
@@ -1463,161 +1381,23 @@ export default function TripMap({
     return true;
   }, [cacheUsable, tripConvex, liveTrailCache, log, replaySpeed, showToast, token, replayContent, role]);
 
-  useEffect(() => {
-    if (!replayActive || replayPlayheadIndex === null || !replaySessionState.hasMore || replaySessionState.loading) return;
-    const bufferedMs = estimateReplayBufferMs(
-      replayPins,
-      replayPlayheadIndex,
-      effectiveReplaySpeed,
-      replayBeatMs,
-      replayPinStep,
-    );
-    if (replayBuffering || bufferedMs < REPLAY_PREFETCH_SECONDS * 1_000) {
-      void requestReplayMore(replayBuffering ? "loaded-edge" : "low-buffer");
-    }
-  }, [replayActive, replayPlayheadIndex, replayPins, replaySessionState.hasMore, replaySessionState.loading, replayBuffering, effectiveReplaySpeed, requestReplayMore]);
-
-  useEffect(() => {
-    if (!replayActive || replayPlayheadIndex === null || replayPins.length === 0) return;
-    const map = mapRef.current;
-
-    // End beat: fit the entire route in view.
-    if (replayPlayheadIndex >= replayPins.length) {
-      const endKey = "__end__";
-      if (snappedReplayEventRef.current === endKey) return;
-      snappedReplayEventRef.current = endKey;
-      if (!map || mapServiceUnavailableRef.current) {
-        log.logInteraction("replay:coordinate-snap:blocked", {
-          eventId: endKey,
-          reason: map ? "map-service-unavailable" : "map-unavailable",
-        });
-        return;
-      }
-      let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-      for (const pin of replayPins) {
-        if (pin.locationless) continue;
-        if (pin.lat < minLat) minLat = pin.lat;
-        if (pin.lat > maxLat) maxLat = pin.lat;
-        if (pin.lon < minLon) minLon = pin.lon;
-        if (pin.lon > maxLon) maxLon = pin.lon;
-      }
-      log.logInteraction("replay:fit-end", { total: replayPins.length });
-      log.logMap("map:camera:focus", {
-        trigger: "replay:fit-end",
-        minLat, maxLat, minLon, maxLon,
-      });
-      pendingFocusRef.current = null;
-      focusAdjustArmRef.current = null;
-      // The TripReplayHud is the bottom occluder during replay; treat it like a
-      // sheet so fitBounds keeps the route above it.
-      const padding = readOccluderPadding(map, {
-        topOccluderEl: finaleReplayActive
-          ? document.querySelector<HTMLElement>("[data-finale-header]")
-          : cardsWrapperRef.current,
-        sheetSelector: finaleReplayActive ? "[data-finale-banner]" : "[data-replay-hud]",
-      });
-      if (!Number.isFinite(minLat)) return;
-      map.fitBounds(
-        [[minLon, minLat], [maxLon, maxLat]],
-        { padding, duration: 800, maxZoom: finaleReplayActive ? FINALE_FIT_MAX_ZOOM : 14 },
-      );
-      return;
-    }
-
-    const target = replayPins[replayPlayheadIndex];
-    if (!target) return;
-    const snapKey = `${replayPlayheadIndex}:${target.eventId}`;
-    if (snappedReplayEventRef.current === snapKey) return;
-    snappedReplayEventRef.current = snapKey;
-
-    // Persist the resume point on every successful pin transition (not End).
-    if (replaySource) {
-      writeReplayResume(token, {
-        version: 2,
-        eventId: target.eventId,
-        index: replayPlayheadIndex,
-        occurredAt: target.occurredAt,
-        source: replaySource,
-      }, tripCacheKey);
-    }
-
-    if (!map || mapServiceUnavailableRef.current) {
-      log.logInteraction("replay:coordinate-snap:blocked", {
-        eventId: target.eventId,
-        reason: map ? "map-service-unavailable" : "map-unavailable",
-      });
-      return;
-    }
-
-    log.logInteraction("replay:coordinate-snap", {
-      eventId: target.eventId,
-      index: replayPlayheadIndex,
-      total: replayPins.length,
-      kind: target.kind,
-      lat: roundedCoordinate(target.lat),
-      lon: roundedCoordinate(target.lon),
-    });
-    // Geometry-driven focus (no bottom sheet during replay). Mirrors
-    // focusCoordinate() so the observability triad still fires; defined inline
-    // because that closure is declared later in the component body.
-    if (target.locationless) return;
-    const coord = { lat: target.lat, lon: target.lon };
-    const isBreadcrumb = target.kind === "breadcrumb";
-    const geometry = readFocusGeometry(map, {
-      topOccluderEl: finaleReplayActive
-        ? document.querySelector<HTMLElement>("[data-finale-header]")
-        : cardsWrapperRef.current,
-      // Reserve the replay HUD (and finale banner) as the bottom occluder so the
-      // pin centers in the band *above* the controls, never under them.
-      sheetSelector: finaleReplayActive ? "[data-finale-banner]" : "[data-replay-hud]",
-      minZoom: 13,
-      // On checkpoint beats, drop the pin into the lower part of the band so the
-      // fixed POI card (which sits above it) has headroom. y is 0..1 of the band
-      // (header bottom -> HUD top); 0.5 = center, higher = lower on screen.
-      anchor: (finaleReplayActive || target.kind === "checkpoint") ? { x: 0.5, y: 0.62 } : undefined,
-    });
-
-    // Variable ease for breadcrumbs vs checkpoints. Breadcrumbs use linear easing and
-    // match the beat duration so the camera slides smoothly between points (and the
-    // centered focus dot glides with it). Checkpoints use ease-out to settle on the pin.
-    // Checkpoint ease is capped at 550ms but shrinks to fit a short high-speed dwell so
-    // the camera settles before the beat advances. Breadcrumbs match their beat exactly.
-    const duration = isBreadcrumb
-      ? (target.breakBefore ? 0 : replayTransitionMs(target, replayPins[replayPlayheadIndex + 1], effectiveReplaySpeed, replayBeatMs))
-      : Math.min(550, Math.round(replayBeatMs("checkpoint", effectiveReplaySpeed) * 0.6));
-    const easing = isBreadcrumb ? (t: number) => t : (t: number) => t * (2 - t);
-
-    log.logMap("map:camera:focus", {
-      trigger: "replay:coordinate-snap",
-      lat: coord.lat,
-      lon: coord.lon,
-      viewport: geometry.viewport,
-      topOccluder: geometry.topOccluder,
-      bottomOccluder: geometry.bottomOccluder,
-      band: geometry.band,
-      target: geometry.target,
-      anchor: geometry.anchor,
-      padding: geometry.padding,
-      zoom: geometry.zoom,
-      isBreadcrumb,
-      duration,
-    });
-    pendingFocusRef.current = {
-      coord,
-      trigger: "replay:coordinate-snap",
-      sheetSelector: null,
-      minZoom: 13,
-      geometry,
-    };
-    focusAdjustArmRef.current = null;
-    map.easeTo({
-      center: [coord.lon, coord.lat],
-      zoom: geometry.zoom,
-      duration,
-      easing,
-      padding: geometry.padding,
-    });
-  }, [log, finaleReplayActive, replayActive, replayPins, replayPlayheadIndex, replaySource, token, effectiveReplaySpeed, tripCacheKey]);
+  useReplayCamera({
+    log,
+    token,
+    tripCacheKey,
+    finaleReplayActive,
+    replayPins,
+    replayActive,
+    replayPlayheadIndex,
+    replaySource,
+    effectiveReplaySpeed,
+    snappedReplayEventRef,
+    mapRef,
+    mapServiceUnavailableRef,
+    cardsWrapperRef,
+    pendingFocusRef,
+    focusAdjustArmRef,
+  });
 
   useEffect(() => {
     let cancelled = false;
