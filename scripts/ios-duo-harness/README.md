@@ -14,4 +14,4 @@ scripts/ios-duo-harness/run.sh testKill
 
 The simulator is `DUO_UDID`, or the one available simulator named "iPhone Duo"; the scripts stop when
 there are zero or several, or when the name contains "FMP". Output goes to `out/` and `dd/`
-(git-ignored). Results and caveats: see "Testing on the iPhone Duo simulator" in `docs/ios-capacitor.md`.
+(git-ignored). Results and caveats: see [Testing on the iPhone Duo simulator](../../docs/ios/iphone-duo.md#testing-on-the-iphone-duo-simulator).
