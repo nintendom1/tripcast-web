@@ -3,26 +3,21 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useIsDesktop } from "../../lib/useIsDesktop";
 import { DesktopMapFrame } from "../layout/DesktopMapFrame";
-import { useConvex, useMutation, useQuery } from "convex/react";
-import maplibregl, { Marker } from "maplibre-gl";
+import { useMutation, useQuery } from "convex/react";
+import maplibregl from "maplibre-gl";
 import { AnimatePresence, motion } from "framer-motion";
-import { Crosshair, DollarSign, EyeOff, Play, Plus, Trash2, X } from "lucide-react";
+import { Crosshair, DollarSign, Play, Plus, Trash2, X } from "lucide-react";
 import {
   tripcastApi,
-  type AddCheckpointArgs,
-  type BadgeType,
-  type CheckpointMapPin,
   type CloakingPin,
   type JournalEvent,
   type Role,
   type RouteVoteMapOverlay as RouteVoteMapOverlayType,
-  type Transaction,
 } from "../../convex/tripcastApi";
 import type {
   CheckpointPrefill,
   SelectedCoordinate,
 } from "./AddCheckpointSheet";
-import ReplayPoiCard from "./ReplayPoiCard";
 import { TripReplayHud } from "./TripReplayHud";
 import {
   ProgressiveReplaySession,
@@ -131,7 +126,6 @@ import {
   clearCompletedNativeDrain,
   useNativePublishingState,
 } from "../../native/nativePublishingState";
-import LinkedTransactionsSection from "../travelfunds/LinkedTransactionsSection";
 import {
   Sheet,
   SheetCloseButton,
@@ -142,7 +136,7 @@ import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { GpsKillBanner, type GpsKillStatus } from "./GpsKillBanner";
 import { useImagePrefetch } from "../journal/useImagePrefetch";
 import { useEgressMeter } from "../journal/useEgressMeter";
-import { uploadStoryImage, type StoryImageDraft } from "../journal/storyImageUpload";
+import type { StoryImageDraft } from "../journal/storyImageUpload";
 import {
   PhotoRouletteSheet,
   type PhotoRouletteSelection,
@@ -163,7 +157,6 @@ import {
   readOccluderPadding,
   type FocusGeometry,
 } from "./focusCoordinate";
-import { circlePolygon } from "./circlePolygon";
 import { useTripPath } from "./useTripPath";
 import { distanceMeters } from "../../lib/geoUtils";
 import { createBrowserFixGate } from "./browserFixGate";
@@ -177,18 +170,6 @@ import { useTheme } from "../../providers/ThemeProvider";
 import React, { Suspense } from "react";
 import { cn } from "../../lib/utils";
 import { isEnabled, isCategoryEnabled, log as rawLog, logMapError, logMapEvent } from "../../debug/debugLogger";
-import {
-  MOOD_LABELS,
-  MOOD_VALUES,
-  ENERGY_LABELS,
-  ENERGY_VALUES,
-  STOMACH_LABELS,
-  STOMACH_VALUES,
-  STRESS_LABELS,
-  STRESS_VALUES,
-  SCHEDULE_LABELS,
-  SCHEDULE_VALUES,
-} from "../travelstate/travelerStateUtils";
 import { isFiniteRouteCoordinate } from "../../lib/routeVoteUtils";
 import { TERMS } from "../../copy/terminology";
 import { useSheetPersonalities } from "../redesign/sheetPersonality";
@@ -203,8 +184,61 @@ import {
   triggerMapCooldown,
   type MapCooldownState,
 } from "./mapService";
+import { CloakingPinSheet } from "./CloakingPinSheet";
+import { ConvexCheckpointSheet, type StoryPrefill } from "./ConvexCheckpointSheet";
+import { ReplayCheckpointOverlay } from "./ReplayCheckpointOverlay";
+import {
+  AccuracyCircle,
+  CheckpointMarkers,
+  PreviewPinMarker,
+  ReplayFocusMarker,
+  TravelerLocationMarker,
+} from "./TripMapMarkers";
+import {
+  FIX_OVERLAY_DEBUG_POLL_MS,
+  FOLLOW_RESTORE_GRACE_MS,
+  OWN_FIX_FRESH_MS,
+  ROUTE_RECORD_WAIT_MS,
+} from "./locationTiming";
+import {
+  FOCUS_ADJUST_MIN_PX,
+  FOCUS_TEACH_WINDOW_MS,
+  isFiniteLngLatBounds,
+  PHOTO_ROULETTE_ANCHOR,
+  roundedCoordinate,
+  SEATTLE_CENTER,
+  setMapInteractionsEnabled,
+  SHEET_MIN_OPEN_PX,
+  SHEET_RESIZE_DEBOUNCE_MS,
+  SHEET_RESIZE_THRESHOLD_PX,
+  type ActiveFocus,
+  type FocusEntry,
+} from "./mapCamera";
+import { createMapFailureStats, mapLibreErrorDetails, mapResourceKind } from "./mapErrors";
+import {
+  advanceReplayIndex,
+  FINALE_FIT_MAX_ZOOM,
+  FINALE_REPLAY_SPEED,
+  formatReplayDate,
+  REPLAY_CHECKPOINT_DWELL_MS,
+  REPLAY_OVERLAY_SETTLE_MS,
+  REPLAY_SPEED_OPTIONS,
+  replayBeatMs,
+  replayPinStep,
+} from "./replayTiming";
+import { PIN_PAGE_SIZE, pickLatestCheckpointCenter, sortPinsByStoryTime } from "./tripMapPins";
+import {
+  UNKNOWN_DEBUG_SOURCE,
+  type CoordinatePickMode,
+  type CoordinatePickOptions,
+  type DebugOpenSource,
+  type GpsOwner,
+  type SelectedStoryDetail,
+  type StoryNavigationDirection,
+} from "./tripMapTypes";
 
-const AddCheckpointSheet = React.lazy(() => import("./AddCheckpointSheet"));
+export { advanceReplayIndex, replayBeatMs, replayPinStep } from "./replayTiming";
+
 const ReplaySpeedSheet = React.lazy(() => import("./ReplaySpeedSheet"));
 const ReplayDateRangeSheet = React.lazy(() => import("./ReplayDateRangeSheet"));
 const ReplayStartSheet = React.lazy(() => import("./ReplayStartSheet"));
@@ -218,1091 +252,14 @@ const StoryDetailSheet = React.lazy(() => import("../journal/StoryDetailSheet"))
 const AchievementsConnected = React.lazy(() => import("../achievements/AchievementsConnected"));
 const MessagingSheet = React.lazy(() => import("../messaging/MessagingSheet").then(m => ({ default: m.MessagingSheet })));
 
-const SEATTLE_CENTER: [number, number] = [-122.3321, 47.6062];
-
-// Max gap between a gesture-driven follow drop and the app backgrounding for us
-// to treat the drop as an accidental swipe-away graze and restore follow on
-// resume. A swipe-up-to-background fires both well within this window.
-const FOLLOW_RESTORE_GRACE_MS = 2000;
-
-/** How long a device fix counts as current without a newer one; after it the Traveler reads the server position again. */
-const OWN_FIX_FRESH_MS = 2 * 60_000;
-
-/** Map pins requested per page of `listTripMapPins` (the backend's page ceiling). */
-const PIN_PAGE_SIZE = 200;
-/** How long a Traveler's server backfill waits for the phone's first route answer: the phone answers in about a second, and a silent one must not leave the map with neither source. */
-const ROUTE_RECORD_WAIT_MS = 5000;
-
-/**
- * Pins once each, in the order `listCheckpointMapPins` returns them (`happenedAt`, else `createdAt`; ties by
- * `createdAt`). Pages arrive newest-created first, and the map draws the trip path in this order.
- */
-function sortPinsByStoryTime(rows: readonly CheckpointMapPin[]): CheckpointMapPin[] {
-  const byId = new Map(rows.map((row) => [row._id, row]));
-  return [...byId.values()].sort((a, b) => {
-    const aTime = a.happenedAt ?? a.createdAt;
-    const bTime = b.happenedAt ?? b.createdAt;
-    return aTime !== bTime ? aTime - bTime : a.createdAt - b.createdAt;
-  });
-}
-
-function pickLatestCheckpointCenter(
-  checkpoints: CheckpointMapPin[] | undefined,
-): [number, number] | null {
-  if (!checkpoints?.length) return null;
-  let best: CheckpointMapPin | null = null;
-  let bestTs = -Infinity;
-  for (const c of checkpoints) {
-    if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
-    const ts = c.happenedAt ?? c.createdAt;
-    if (ts > bestTs) {
-      best = c;
-      bestTs = ts;
-    }
-  }
-  return best ? [best.lon as number, best.lat as number] : null;
-}
-// Debug-only: while the GPS Fix Overlay is on, poll a fresh fix this often so the
-// sampler sees a dense stream (~5m apart at walking pace). This surfaces the
-// "rejected" (red) fixes that the native 50m distanceFilter would otherwise eat
-// before the sampler ever runs. Off by default; no effect when the overlay is off.
-const FIX_OVERLAY_DEBUG_POLL_MS = 4_000;
-const REPLAY_BASE_BEAT_MS = 200;
-// Checkpoint pins dwell longer than the base beat so the POI overlay has room to
-// slide in, be read, and slide out. Scales with replaySpeed like the base beat, but
-// never below the floor so the card still plays its slide-in/out even at high speed.
-const REPLAY_CHECKPOINT_DWELL_MS = 3000;
-const REPLAY_CHECKPOINT_DWELL_FLOOR_MS = 700;
-// The finale credits play the map replay at a fixed cinematic 0.5x. Scoped to the
-// finale via effectiveReplaySpeed so it never persists to the user's normal replay.
-const FINALE_REPLAY_SPEED = 0.5;
-// Cap for the delay before the POI overlay appears on a checkpoint beat (so the card
-// animates in after the camera eases onto the pin). The actual delay scales down with
-// the checkpoint dwell at higher speeds — see the overlay effect.
-const REPLAY_OVERLAY_SETTLE_MS = 650;
-// Single source of truth for a replay pin's beat duration: breadcrumbs tick at the
-// base beat (60ms floor), checkpoints dwell longer (REPLAY_CHECKPOINT_DWELL_FLOOR_MS
-// floor); both scale by replaySpeed. Used by the beat scheduler, the camera ease, and
-// the marker glide so the three can never drift out of sync.
-export function replayBeatMs(kind: "checkpoint" | "breadcrumb", replaySpeed: number) {
-  const base = kind === "checkpoint" ? REPLAY_CHECKPOINT_DWELL_MS : REPLAY_BASE_BEAT_MS;
-  const floor = kind === "checkpoint" ? REPLAY_CHECKPOINT_DWELL_FLOOR_MS : 60;
-  return Math.max(floor, Math.round(base / replaySpeed));
-}
-// Above the ~3.3x beat floor, ticking faster than 60ms just floods the render loop, so
-// higher speeds stop covering more ground. Instead, advance multiple breadcrumbs per
-// floored beat = how many breadcrumbs *would* have elapsed in one floored beat at this
-// speed. So 30x genuinely traverses ~6x faster than 5x without a faster tick rate.
-export function replayPinStep(replaySpeed: number) {
-  const idealBeatMs = REPLAY_BASE_BEAT_MS / replaySpeed;
-  return Math.max(1, Math.round(replayBeatMs("breadcrumb", replaySpeed) / idealBeatMs));
-}
-// Advance the playhead by up to `step` pins, but never skip past a checkpoint (story) —
-// stop on the first one in range so every story still gets its dwell and card.
-export function advanceReplayIndex(
-  current: number,
-  pins: readonly { kind: "checkpoint" | "breadcrumb" }[],
-  endIndex: number,
-  step: number,
-) {
-  const target = Math.min(current + Math.max(1, step), endIndex);
-  for (let i = current + 1; i <= target && i < endIndex; i += 1) {
-    if (pins[i]?.kind === "checkpoint") return i;
-  }
-  return target;
-}
-const FINALE_FIT_MAX_ZOOM = 18;
-// Discrete playback speeds offered in the Speed sheet. 20x/30x clamp at the
-// 60ms beat floor in the beat-scheduling effect, so they top out near 16x of
-// visible cadence — kept for parity with the design's fast-shuttle affordance.
-const REPLAY_SPEED_OPTIONS = [0.5, 1, 2, 5, 10, 20, 30] as const;
-
-
 const BOTTOM_SHEET_ERROR_CLASS =
   "fold-error-bottom absolute inset-x-0 bottom-0 z-[4] grid gap-3 border-t bg-background p-4 text-sm shadow-lg";
 const CARD_ERROR_CLASS =
   "grid w-56 gap-3 rounded-md border bg-background/95 p-3 text-xs shadow-md backdrop-blur-sm";
 
-
-type CoordinatePickMode = {
-  label: string;
-  callback: (coord: { lat: number; lon: number }) => void;
-  /** Sheet selector that owns the originating form, used to re-center the
-   * map above it after confirm so the picked point isn't hidden by the sheet. */
-  sheetSelector: string | null;
-  /** Existing coordinate the form holds (e.g. when editing an existing pin via
-   * "Change"). The picker eases the map to this point on entry so the user
-   * starts looking at the original location instead of wherever they were panning. */
-  initialCoord?: { lat: number; lon: number } | null;
-};
-
-export type CoordinatePickOptions = {
-  initialCoord?: { lat: number; lon: number } | null;
-};
-
-export type CoordinatePickRequest = (
-  callback: (coord: { lat: number; lon: number }) => void,
-  options?: CoordinatePickOptions,
-) => void;
-
-export type RouteVoteCoordinatePickRequest = (
-  optionIndex: number,
-  callback: (coord: { lat: number; lon: number }) => void,
-  options?: CoordinatePickOptions,
-) => void;
-
-type DebugOpenSource = {
-  source: string;
-  sourceLabel: string;
-};
-
-
-type FocusEntry = {
-  coord: { lat: number; lon: number };
-  trigger: string;
-  sheetSelector: string | null;
-  minZoom?: number;
-  geometry: FocusGeometry;
-};
-
-type ActiveFocus =
-  | {
-      kind: "center";
-      coord: { lat: number; lon: number };
-      trigger: string;
-      sheetSelector: string | null;
-      minZoom?: number;
-      duration?: number;
-    }
-  | {
-      kind: "fit";
-      bounds: [[number, number], [number, number]];
-      trigger: string;
-      sheetSelector: string | null;
-      maxZoom?: number;
-      duration?: number;
-    };
-
-/** How long after a focus the user's first pan counts as "teach me the spot". */
-const FOCUS_TEACH_WINDOW_MS = 8_000;
-/** In calibration mode, ignore teach drags smaller than this (mouse jitter). */
-const FOCUS_ADJUST_MIN_PX = 20;
-/** Sheet height change (px) below which a resize does not trigger a recenter. */
-const SHEET_RESIZE_THRESHOLD_PX = 8;
-/** A sheet shorter than this is closing/animating out — never recenter for it. */
-const SHEET_MIN_OPEN_PX = 120;
-/** Debounce window collapsing animate-in resize frames into one recenter. */
-const SHEET_RESIZE_DEBOUNCE_MS = 120;
-/** Photo Roulette targets the center of the map area visible between HUD and sheet. */
-const PHOTO_ROULETTE_ANCHOR = { x: 0.5, y: 0.5 } as const;
-
-const UNKNOWN_DEBUG_SOURCE: DebugOpenSource = {
-  source: "unknown",
-  sourceLabel: "Unknown",
-};
-
-function isFiniteLngLatBounds(
-  bounds: [[number, number], [number, number]],
-) {
-  return bounds.every(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" ? value as Record<string, unknown> : null;
-}
-
-function getNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function getString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-
-function formatReplayDate(timestamp: number) {
-  return new Date(timestamp).toLocaleDateString([], {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function roundedCoordinate(value: number) {
-  return Number(value.toFixed(4));
-}
-
-
-function mapLibreErrorDetails(event: unknown) {
-  const eventRecord = asRecord(event);
-  const error = asRecord(eventRecord?.error) ?? eventRecord;
-  const response = asRecord(error?.response);
-  const request = asRecord(error?.request);
-  const resource = asRecord(error?.resource);
-  const status =
-    getNumber(error?.status) ??
-    getNumber(error?.statusCode) ??
-    getNumber(response?.status);
-  const url =
-    getString(error?.url) ??
-    getString(request?.url) ??
-    getString(resource?.url) ??
-    getString(response?.url);
-
-  return {
-    message: getString(error?.message),
-    status,
-    url,
-    component: getString(error?.component),
-  };
-}
-
-function mapResourceKind(url?: string, component?: string): "style" | "tilejson" | "tile" | "asset" | "unknown" {
-  if (component === "style") return "style";
-  if (!url) return "unknown";
-  try {
-    const path = new URL(url, window.location.origin).pathname;
-    if (path.includes("/map/style")) return "style";
-    if (path.includes("/map/tilejson/")) return "tilejson";
-    if (path.includes("/map/tile/")) return "tile";
-    if (path.includes("/map/asset/")) return "asset";
-  } catch {
-    return "unknown";
-  }
-  return "unknown";
-}
-
-function createMapFailureStats() {
-  return {
-    counts: {} as Record<string, number>,
-    sampleKeys: new Set<string>(),
-    samples: [] as Array<{
-      status?: number;
-      url?: string;
-      kind: string;
-      message?: string;
-    }>,
-    total: 0,
-  };
-}
-
-function setMapInteractionsEnabled(map: maplibregl.Map, enabled: boolean) {
-  const handlers = [
-    map.dragPan,
-    map.scrollZoom,
-    map.boxZoom,
-    map.dragRotate,
-    map.keyboard,
-    map.doubleClickZoom,
-    map.touchZoomRotate,
-  ];
-  for (const handler of handlers) {
-    if (enabled) {
-      handler.enable();
-    } else {
-      handler.disable();
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-
-function CheckpointMarkers({
-  map,
-  checkpoints,
-  onCheckpointClick,
-}: {
-  map: maplibregl.Map | null;
-  checkpoints: CheckpointMapPin[];
-  onCheckpointClick: (checkpoint: CheckpointMapPin) => void;
-}) {
-  const markersRef = useRef<Marker[]>([]);
-  const onClickRef = useRef(onCheckpointClick);
-  onClickRef.current = onCheckpointClick;
-
-  useEffect(() => {
-    if (!map) return;
-
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = checkpoints.filter((cp) => cp.lat !== undefined && cp.lon !== undefined).map((checkpoint) => {
-      const marker = new maplibregl.Marker({ color: "#d92332" })
-        .setLngLat([checkpoint.lon!, checkpoint.lat!])
-        .addTo(map);
-
-      const el = marker.getElement();
-      el.style.cursor = "pointer";
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        onClickRef.current(checkpoint);
-      });
-
-      return marker;
-    });
-
-    return () => {
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
-    };
-  // onCheckpointClick intentionally omitted — kept fresh via onClickRef
-
-  }, [map, checkpoints]);
-
-  return null;
-}
-
-function AccuracyCircle({
-  map,
-  position,
-  isVisible,
-  color,
-}: {
-  map: maplibregl.Map | null;
-  position: { lat: number; lon: number; accuracy?: number } | null;
-  isVisible: boolean;
-  color: string;
-}) {
-  useEffect(() => {
-    if (!map) return;
-
-    const isStyleReady = () => map.isStyleLoaded() === true;
-    const removeAccuracyCircle = () => {
-      if (!isStyleReady()) return;
-      if (map.getLayer("accuracy-circle-fill")) map.removeLayer("accuracy-circle-fill");
-      if (map.getLayer("accuracy-circle-stroke")) map.removeLayer("accuracy-circle-stroke");
-      if (map.getSource("accuracy-circle")) map.removeSource("accuracy-circle");
-    };
-
-    const syncAccuracyCircle = () => {
-      if (!position || !position.accuracy || !isVisible) {
-        removeAccuracyCircle();
-        return;
-      }
-
-      if (!isStyleReady()) return;
-
-      const geojson = circlePolygon(position.lat, position.lon, position.accuracy);
-      const source = map.getSource("accuracy-circle") as maplibregl.GeoJSONSource | undefined;
-
-      if (source) {
-        if (typeof source.setData === "function") {
-          source.setData(geojson);
-        }
-        if (typeof map.setPaintProperty === "function") {
-          if (map.getLayer("accuracy-circle-fill")) {
-            map.setPaintProperty("accuracy-circle-fill", "fill-color", color);
-          }
-          if (map.getLayer("accuracy-circle-stroke")) {
-            map.setPaintProperty("accuracy-circle-stroke", "line-color", color);
-          }
-        }
-      } else if (typeof map.addSource === "function") {
-        map.addSource("accuracy-circle", {
-          type: "geojson",
-          data: geojson,
-        });
-      }
-
-      if (!map.getLayer("accuracy-circle-fill") && typeof map.addLayer === "function") {
-        map.addLayer({
-          id: "accuracy-circle-fill",
-          type: "fill",
-          source: "accuracy-circle",
-          paint: {
-            "fill-color": color,
-            "fill-opacity": 0.12,
-          },
-        });
-      }
-
-      if (!map.getLayer("accuracy-circle-stroke") && typeof map.addLayer === "function") {
-        map.addLayer({
-          id: "accuracy-circle-stroke",
-          type: "line",
-          source: "accuracy-circle",
-          paint: {
-            "line-color": color,
-            "line-width": 1,
-            "line-opacity": 0.25,
-          },
-        });
-      }
-    };
-
-    syncAccuracyCircle();
-    const loadSubscription = map.on("load", syncAccuracyCircle);
-    const styleLoadSubscription = map.on("style.load", syncAccuracyCircle);
-
-    return () => {
-      if (typeof loadSubscription.unsubscribe === "function") {
-        loadSubscription.unsubscribe();
-      } else if (typeof (map as { off?: (event: string, listener: () => void) => void }).off === "function") {
-        (map as { off: (event: string, listener: () => void) => void }).off("load", syncAccuracyCircle);
-      }
-      if (typeof styleLoadSubscription.unsubscribe === "function") {
-        styleLoadSubscription.unsubscribe();
-      } else if (typeof (map as { off?: (event: string, listener: () => void) => void }).off === "function") {
-        (map as { off: (event: string, listener: () => void) => void }).off("style.load", syncAccuracyCircle);
-      }
-    };
-  }, [map, position, isVisible, color]);
-
-  // Final cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (map) {
-        if (map.isStyleLoaded() !== true) return;
-        if (map.getLayer("accuracy-circle-fill")) map.removeLayer("accuracy-circle-fill");
-        if (map.getLayer("accuracy-circle-stroke")) map.removeLayer("accuracy-circle-stroke");
-        if (map.getSource("accuracy-circle")) map.removeSource("accuracy-circle");
-      }
-    };
-  }, [map]);
-
-  return null;
-}
-
-function PreviewPinMarker({
-  map,
-  coord,
-}: {
-  map: maplibregl.Map | null;
-  coord: { lat: number; lon: number } | null;
-}) {
-  const markerRef = useRef<maplibregl.Marker | null>(null);
-  useEffect(() => {
-    if (!map) return;
-    if (!coord || !Number.isFinite(coord.lat) || !Number.isFinite(coord.lon)) {
-      markerRef.current?.remove();
-      markerRef.current = null;
-      return;
-    }
-    if (markerRef.current) {
-      markerRef.current.setLngLat([coord.lon, coord.lat]);
-    } else {
-      const el = document.createElement("div");
-      el.className = "preview-pin-marker";
-      el.setAttribute("aria-label", "Selected location");
-      el.style.cssText = "pointer-events:none;line-height:0";
-      el.innerHTML = `
-        <svg width="36" height="48" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.55))">
-          <path d="M15 0 C23.284 0 30 6.716 30 15 C30 23.5 15 40 15 40 C15 40 0 23.5 0 15 C0 6.716 6.716 0 15 0 Z" style="fill:#10b981;stroke:white;stroke-width:2"/>
-          <circle cx="15" cy="15" r="5" style="fill:white"/>
-        </svg>
-      `;
-      markerRef.current = new maplibregl.Marker({ element: el, anchor: "bottom" })
-        .setLngLat([coord.lon, coord.lat])
-        .addTo(map);
-    }
-    return () => {
-      markerRef.current?.remove();
-      markerRef.current = null;
-    };
-  }, [map, coord]);
-  return null;
-}
-
-function ReplayFocusMarker({
-  map,
-  position,
-  duration = 0,
-}: {
-  map: maplibregl.Map | null;
-  position: { lat: number; lon: number } | null;
-  duration?: number;
-}) {
-  const markerRef = useRef<maplibregl.Marker | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const addedRef = useRef(false);
-  // The marker's currently displayed coordinate, so each new target tweens from where
-  // the dot actually is rather than snapping.
-  const displayedRef = useRef<{ lat: number; lon: number } | null>(null);
-
-  // Create the marker once per map and reuse it. (A fresh marker on every position
-  // change would teleport the dot and defeat the glide.)
-  useEffect(() => {
-    if (!map) return;
-    const el = document.createElement("div");
-    el.className = "replay-focus-marker";
-    const ring = document.createElement("div");
-    ring.className = "replay-focus-ring";
-    const dot = document.createElement("div");
-    dot.className = "replay-focus-dot";
-    el.appendChild(ring);
-    el.appendChild(dot);
-    markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" });
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      markerRef.current?.remove();
-      markerRef.current = null;
-      addedRef.current = false;
-      displayedRef.current = null;
-    };
-  }, [map]);
-
-  // Glide toward each new target. Keyed on the primitive lat/lon (not the object) so a
-  // re-render with the same pin doesn't restart the tween. duration <= 0 jumps instantly
-  // (checkpoints); breadcrumbs interpolate linearly over the beat so the dot slides.
-  const lat = position?.lat ?? null;
-  const lon = position?.lon ?? null;
-  useEffect(() => {
-    const marker = markerRef.current;
-    if (!map || !marker) return;
-
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-
-    if (lat === null || lon === null) {
-      if (addedRef.current) {
-        marker.remove();
-        addedRef.current = false;
-      }
-      displayedRef.current = null;
-      return;
-    }
-
-    // First reveal (or after being hidden): place and add without a tween.
-    if (!addedRef.current || !displayedRef.current || duration <= 0) {
-      marker.setLngLat([lon, lat]);
-      if (!addedRef.current) {
-        marker.addTo(map);
-        addedRef.current = true;
-      }
-      displayedRef.current = { lat, lon };
-      return;
-    }
-
-    const start = performance.now();
-    const { lat: startLat, lon: startLon } = displayedRef.current;
-    const dLat = lat - startLat;
-    const dLon = lon - startLon;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const curLat = startLat + dLat * t;
-      const curLon = startLon + dLon * t;
-      marker.setLngLat([curLon, curLat]);
-      displayedRef.current = { lat: curLat, lon: curLon };
-      rafRef.current = t < 1 ? requestAnimationFrame(step) : null;
-    };
-    rafRef.current = requestAnimationFrame(step);
-  }, [map, lat, lon, duration]);
-
-  return null;
-}
-
-function ReplayCheckpointOverlay({
-  pin,
-  note,
-  onClick,
-  token,
-  finale = false,
-  transitionScale = 1,
-}: {
-  pin: ReplayPin;
-  note?: string;
-  onClick: () => void;
-  token: string;
-  finale?: boolean;
-  transitionScale?: number;
-}) {
-  const log = useDebugLogger("ReplayCheckpointOverlay", "src/features/map/TripMap.tsx");
-  // Performance instrumentation only — refs so timing capture doesn't trigger renders.
-  const metricsRef = useRef<{ startAt: number; urlReadyAt?: number; imageId?: string } | null>(null);
-
-  useEffect(() => {
-    metricsRef.current = pin.imageId ? { startAt: performance.now(), imageId: pin.imageId } : null;
-  }, [pin.eventId, pin.imageId]);
-
-  const image = useTripQuery(
-    tripcastApi.replayImages.resolveUrl,
-    pin.imageId ? { token, imageId: pin.imageId, context: "replay" } : "skip",
-  );
-  const imageUrl = image?.url;
-
-  useEffect(() => {
-    const m = metricsRef.current;
-    if (imageUrl && m && !m.urlReadyAt) m.urlReadyAt = performance.now();
-  }, [imageUrl]);
-
-  // Stable scrapbook tilt in [-2, 2] degrees, seeded by the pin so it doesn't
-  // jitter as the card re-renders.
-  const tilt = useMemo(() => {
-    let hash = 0;
-    for (let i = 0; i < pin.eventId.length; i++) {
-      hash = (hash * 31 + pin.eventId.charCodeAt(i)) | 0;
-    }
-    return ((Math.abs(hash) % 41) - 20) / 10;
-  }, [pin.eventId]);
-
-  // Fixed band, decoupled from the pin's screen position so it never drifts when
-  // the user pans and never collides with the chrome. z below the dock/HUD so
-  // they always win if they ever overlap. The card is anchored by its bottom
-  // edge so it grows upward (away from the pin) when a photo is present, sitting
-  // just above the camera-centered pin:
-  // - Normal replay: pin centers ~0.62 of the band above the HUD.
-  // - Finale: pin centers in the band between the finale header and the credits
-  //   banner, so the card tucks into the open space above it.
-  const bandClass = finale ? "bottom-[68%]" : "bottom-[52%]";
-  return (
-    <div
-      data-replay-poi=""
-      data-fold-segment="poi"
-      className={cn("pointer-events-none absolute inset-x-0 z-[19] flex justify-center px-4", bandClass)}
-    >
-      <ReplayPoiCard
-        imageUrl={imageUrl}
-        photoPending={!!pin.imageId && !imageUrl}
-        title={pin.title || "Checkpoint"}
-        note={note}
-        tilt={tilt}
-        onClick={onClick}
-        transitionScale={transitionScale}
-        onImageLoad={(w, h) => {
-          const m = metricsRef.current;
-          const now = performance.now();
-          const totalMs = m ? Math.round(now - m.startAt) : undefined;
-          const urlFetchMs = m?.urlReadyAt ? Math.round(m.urlReadyAt - m.startAt) : undefined;
-          const downloadMs = m?.urlReadyAt ? Math.round(now - m.urlReadyAt) : undefined;
-          log.logPerformance("story-image:render", {
-            source: "replay",
-            totalMs,
-            urlFetchMs,
-            downloadMs,
-            naturalWidth: w,
-            naturalHeight: h,
-            eventId: pin.eventId,
-          });
-        }}
-      />
-    </div>
-  );
-}
-
-function TravelerLocationMarker({
-  map,
-  position,
-  isPulsing,
-  caption = null,
-}: {
-  map: maplibregl.Map | null;
-  position: { lat: number; lon: number } | null;
-  isPulsing?: boolean;
-  caption?: string | null;
-}) {
-  const markerRef = useRef<maplibregl.Marker | null>(null);
-
-  useEffect(() => {
-    if (!map) return;
-
-    if (!position) {
-      markerRef.current?.remove();
-      markerRef.current = null;
-      return;
-    }
-
-    const markerClassName = isPulsing
-      ? "traveler-location-marker traveler-location-marker--pulsing"
-      : "traveler-location-marker";
-
-    if (markerRef.current) {
-      markerRef.current.setLngLat([position.lon, position.lat]);
-      markerRef.current.getElement().className = markerClassName;
-    } else {
-      const el = document.createElement("div");
-      el.className = markerClassName;
-
-      const ring = document.createElement("div");
-      ring.className = "traveler-location-ring";
-
-      const dot = document.createElement("div");
-      dot.className = "traveler-location-dot";
-
-      el.appendChild(ring);
-      el.appendChild(dot);
-
-      if (caption) {
-        const label = document.createElement("div");
-        label.dataset.travelerParkedCaption = "";
-        label.textContent = caption;
-        label.style.cssText =
-          "position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--bg-card);color:var(--ink-1);font-size:11px;font-weight:600;box-shadow:var(--shadow-card);pointer-events:none;";
-        el.appendChild(label);
-      }
-
-      markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
-        .setLngLat([position.lon, position.lat])
-        .addTo(map);
-    }
-
-    return () => {
-      markerRef.current?.remove();
-      markerRef.current = null;
-    };
-  }, [map, position, isPulsing, caption]);
-
-  return null;
-}
-
-
-const CLOAKING_RADIUS_OPTIONS = [
-  { value: 100, label: "100 m" },
-  { value: 200, label: "200 m" },
-  { value: 500, label: "500 m" },
-  { value: 1000, label: "1 km" },
-];
-
-function CloakingPinSheet({
-  pin,
-  token,
-  onClose,
-  onDeleted,
-}: {
-  pin: CloakingPin;
-  token: string;
-  onClose: () => void;
-  onDeleted: () => void;
-}) {
-  const [labelInput, setLabelInput] = useState(pin.label ?? "");
-  const [radiusMeters, setRadiusMeters] = useState(pin.radiusMeters);
-  const updatePin = useMutation(tripcastApi.cloakingPins.travelerUpdateCloakingPin);
-  const deletePin = useMutation(tripcastApi.cloakingPins.travelerDeleteCloakingPin);
-
-  const isDirty = labelInput !== (pin.label ?? "") || radiusMeters !== pin.radiusMeters;
-
-  function handleSave() {
-    updatePin({ token, pinId: pin._id, radiusMeters, label: labelInput.trim() || undefined })
-      .then(onClose)
-      .catch(() => {});
-  }
-
-  function handleDelete() {
-    deletePin({ token, pinId: pin._id }).catch(() => {});
-    onDeleted();
-  }
-
-  return (
-    <div className="flex flex-col gap-5 px-4 pb-6 pt-4">
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#6b7280] text-white shadow-sm">
-          <EyeOff className="h-4 w-4" />
-        </span>
-        <div>
-          <h2 className="font-[var(--font-display)] text-lg font-extrabold tracking-tight text-[var(--ink-1)]">
-            Cloaking Zone
-          </h2>
-          <p className="text-xs text-[var(--ink-3)]">
-            {pin.lat.toFixed(5)}, {pin.lon.toFixed(5)}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-[var(--ink-2)]">Label (optional)</label>
-        <input
-          type="text"
-          value={labelInput}
-          onChange={(e) => setLabelInput(e.target.value)}
-          placeholder="e.g. Home, Hotel"
-          maxLength={60}
-          className="w-full rounded-lg border border-[var(--line-soft)] bg-[var(--bg-paper-2)] px-3 py-2 text-sm text-[var(--ink-1)] placeholder:text-[var(--ink-3)] focus:outline-none focus:ring-2 focus:ring-[#7a9cdc]"
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-[var(--ink-2)]">Zone radius</label>
-        <div className="flex gap-1.5">
-          {CLOAKING_RADIUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              className={`flex-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
-                radiusMeters === opt.value
-                  ? "border-[#7a9cdc] bg-[#7a9cdc] text-white"
-                  : "border-[var(--line-soft)] bg-[var(--bg-paper-2)] text-[var(--ink-2)] hover:bg-[var(--bg-paper-3)]"
-              }`}
-              onClick={() => setRadiusMeters(opt.value)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        {isDirty && (
-          <button
-            className="w-full rounded-lg bg-[#7a9cdc] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
-            onClick={handleSave}
-          >
-            Save changes
-          </button>
-        )}
-        <button
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-500 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
-          onClick={handleDelete}
-        >
-          <Trash2 className="h-4 w-4" />
-          Delete zone
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A Story form's prefill; a mission completion also carries the trip its mission was shown on (`trip`). */
-type StoryPrefill = CheckpointPrefill & { trip?: TripTarget | null };
-
-function ConvexCheckpointSheet({
-  selectedCoordinate,
-  token,
-  onClose,
-  prefill,
-  prefillImage,
-  onCheckpointCreated,
-  onBack,
-  setSelectedCoordinate,
-  centerMapOnCoordinate,
-  debugSource,
-  onSaveQueued,
-}: {
-  selectedCoordinate: SelectedCoordinate | null;
-  token: string;
-  onClose: () => void;
-  prefill?: StoryPrefill;
-  prefillImage?: StoryImageDraft;
-  onCheckpointCreated?: (id: string, prefill?: CheckpointPrefill) => void;
-  onBack?: () => void;
-  setSelectedCoordinate: (coord: SelectedCoordinate | null) => void;
-  centerMapOnCoordinate: (coord: { lat: number; lon: number }) => void;
-  debugSource?: DebugOpenSource;
-  onSaveQueued?: () => void;
-}) {
-  const log = useDebugLogger("ConvexCheckpointSheet", "src/features/map/TripMap.tsx");
-  const bgSave = useBackgroundSave();
-  const convex = useConvex();
-  // The trip this Story writes to (rule 3), captured when the form OPENS: a mission completion brings the trip its
-  // mission was shown on, any other Story takes the trip on screen at that moment. It is kept until the form closes,
-  // whatever the view does meanwhile (Return to current, a switch from another device), and stamped on the queued save.
-  // Multi-trip off: `null`, so the save is untagged as today.
-  const { viewingTrip } = useTripContext();
-  const formOpen = selectedCoordinate !== null;
-  const [openedOn, setOpenedOn] = useState<{ open: boolean; trip: TripTarget | null }>({ open: false, trip: null });
-  if (openedOn.open !== formOpen) {
-    setOpenedOn({ open: formOpen, trip: formOpen ? (prefill?.trip ?? viewingTrip) : null });
-  }
-  const isFromMission = Boolean(prefill?.missionId);
-  const badgeDefinitions = useQuery(
-    tripcastApi.badges.listBadgeDefinitions,
-    isFromMission ? { token } : "skip",
-  );
-
-  const [stateOpen, setStateOpen] = useState(false);
-  const [awardBadgeType, setAwardBadgeType] = useState<BadgeType | null>(null);
-  // Pre-creation staging: transactions picked or newly-created via the
-  // TransactionPickerSheet, linked to the new checkpoint after save. Cleared
-  // when the sheet closes.
-  const [stagedTransactions, setStagedTransactions] = useState<Transaction[]>([]);
-  const [moodValue, setMoodValue] = useState<import("../../convex/tripcastApi").TravelerMoodValue | undefined>();
-  const [energyLevel, setEnergyLevel] = useState<import("../../convex/tripcastApi").TravelerEnergyLevel | undefined>();
-  const [stomachLevel, setStomachLevel] = useState<import("../../convex/tripcastApi").TravelerStomachLevel | undefined>();
-  const [stressLevel, setStressLevel] = useState<import("../../convex/tripcastApi").TravelerStressLevel | undefined>();
-  const [scheduleLevel, setScheduleLevel] = useState<import("../../convex/tripcastApi").TravelerSchedulePressureLevel | undefined>();
-  const [quickNote, setQuickNote] = useState("");
-
-  // Reset state fields when the sheet closes
-  useEffect(() => {
-    if (!selectedCoordinate) {
-      setStateOpen(false);
-      setMoodValue(undefined);
-      setEnergyLevel(undefined);
-      setStomachLevel(undefined);
-      setStressLevel(undefined);
-      setScheduleLevel(undefined);
-      setQuickNote("");
-      setAwardBadgeType(null);
-      setStagedTransactions([]);
-    }
-  }, [selectedCoordinate]);
-
-  function handleSave(args: Omit<AddCheckpointArgs, "token">, image?: StoryImageDraft) {
-    void bgSave.startSave({
-      ...args,
-      showInStory: args.showInStory ?? true,
-      moodValue,
-      energyLevel,
-      stomachLevel,
-      stressLevel,
-      schedulePressureLevel: scheduleLevel,
-      statusNote: quickNote.trim() || undefined,
-      stagedTransactionIds: stagedTransactions.map(tx => tx._id),
-      awardBadgeType: awardBadgeType ?? undefined,
-      prefill: prefill ? {
-        completeMission: prefill.completeMission,
-        mysteryReveal: prefill.mysteryReveal,
-      } : undefined,
-    } as any, image, onCheckpointCreated, openedOn.trip);
-    onSaveQueued?.();
-  }
-
-  function Chips<T extends string>({ values, labels, selected, onSelect }: { values: T[]; labels: Record<T, string>; selected: T | undefined; onSelect: (v: T) => void }) {
-    return (
-      <div className="flex flex-wrap gap-1">
-        {values.map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => onSelect(v)}
-            className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors ${selected === v ? "bg-[var(--flag)] text-[var(--ink-on-brand)]" : "bg-[var(--bg-card)] text-[var(--ink-3)] hover:bg-[var(--meter-track)]"}`}
-          >
-            {labels[v]}
-          </button>
-        ))}
-      </div>
-    );
-  }
-
-  const stateSection = (
-    <div className="grid gap-2">
-      <button
-        type="button"
-        onClick={() => setStateOpen((p) => !p)}
-        className="flex items-center gap-1 text-xs font-semibold text-[var(--ink-3)] hover:text-[var(--ink-1)]"
-      >
-        <span>{stateOpen ? "▾" : "▸"}</span> Also update Traveler State
-      </button>
-      {stateOpen && (
-        <div className="grid gap-3 rounded-md border border-[var(--line-soft)] bg-[var(--bg-card)] p-3 text-sm">
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Mood</span>
-            <Chips values={MOOD_VALUES} labels={MOOD_LABELS} selected={moodValue} onSelect={setMoodValue} />
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Energy</span>
-            <Chips values={ENERGY_VALUES} labels={ENERGY_LABELS} selected={energyLevel} onSelect={setEnergyLevel} />
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Stomach</span>
-            <Chips values={STOMACH_VALUES} labels={STOMACH_LABELS} selected={stomachLevel} onSelect={setStomachLevel} />
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Stress</span>
-            <Chips values={STRESS_VALUES} labels={STRESS_LABELS} selected={stressLevel} onSelect={setStressLevel} />
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Schedule</span>
-            <Chips values={SCHEDULE_VALUES} labels={SCHEDULE_LABELS} selected={scheduleLevel} onSelect={setScheduleLevel} />
-          </div>
-          <div className="grid gap-1">
-            <span className="text-xs text-[var(--ink-3)]">Note</span>
-            <textarea
-              value={quickNote}
-              onChange={(e) => setQuickNote(e.target.value.slice(0, 240))}
-              rows={2}
-              placeholder="How are you doing?"
-              className="resize-none rounded-md border border-[var(--line-soft)] bg-[var(--bg-card)] px-2 py-1.5 text-sm text-[var(--ink-1)] outline-none placeholder:text-[var(--ink-3)] focus:border-[var(--flag)] focus:ring-1 focus:ring-[var(--flag)]"
-            />
-            <span className="text-right text-xs text-[var(--ink-3)]">{quickNote.length}/240</span>
-          </div>
-        </div>
-      )}
-      {isFromMission && (
-        <div className="grid gap-2 rounded-md border border-[var(--line-soft)] bg-[var(--bg-card)] p-3 text-sm">
-          <span className="text-xs font-semibold text-[var(--ink-3)]">
-            Award a badge to the creator?{" "}
-            <span className="font-normal">(optional)</span>
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setAwardBadgeType(null)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                awardBadgeType === null
-                  ? "bg-[var(--flag)] text-[var(--ink-on-brand)]"
-                  : "bg-[var(--bg-card)] text-[var(--ink-3)] hover:bg-[var(--meter-track)]"
-              }`}
-            >
-              None
-            </button>
-            {(badgeDefinitions ?? []).map((b) => (
-              <button
-                key={b.badgeType}
-                type="button"
-                onClick={() => {
-                  setAwardBadgeType(b.badgeType);
-                  log.logInteraction("badge:complete-as-story:select", {
-                    badgeType: b.badgeType,
-                  });
-                }}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                  awardBadgeType === b.badgeType
-                    ? "bg-[var(--flag)] text-[var(--ink-on-brand)]"
-                    : "bg-[var(--bg-card)] text-[var(--ink-3)] hover:bg-[var(--meter-track)]"
-                }`}
-              >
-                <span aria-hidden>{b.emoji}</span> {b.name}
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-[var(--ink-3)]">
-            The badge is awarded to the Follower(s) credited on this Mission.
-          </p>
-        </div>
-      )}
-      <LinkedTransactionsSection
-        token={token}
-        mode="staging"
-        staged={stagedTransactions}
-        onStagedChange={setStagedTransactions}
-      />
-    </div>
-  );
-
-  return (
-    <Suspense fallback={null}>
-      <AddCheckpointSheet
-        selectedCoordinate={selectedCoordinate}
-        onClose={onClose}
-        onSave={handleSave}
-        tripTarget={openedOn.trip}
-        stateSection={stateSection}
-        prefill={prefill}
-        prefillImage={prefillImage}
-        onBack={onBack}
-        onUploadImage={(file) => uploadStoryImage(file, () => convex.mutation(tripcastApi.checkpoints.generateStoryImageUploadUrl, { token }))}
-        onCoordinateChange={(lat, lon) => {
-          if (selectedCoordinate) {
-            const next = { ...selectedCoordinate, lat, lon };
-            setSelectedCoordinate(next);
-            centerMapOnCoordinate(next);
-          }
-        }}
-        debugSource={debugSource}
-      />
-    </Suspense>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
-
-// Names which watcher (if any) currently owns GPS. `live-pill` is the only
-// background-allowed reason. `map-foreground` is the foreground browser
-// fallback that must be torn down on visibilitychange→hidden.
-type GpsOwner =
-  | { kind: "native"; reason: "live-pill"; startedAt: number }
-  | { kind: "browser"; reason: "map-foreground"; startedAt: number }
-  | null;
-type SelectedStoryDetail = {
-  eventId: string;
-  checkpointId?: string;
-  fallbackEvent: JournalEvent;
-};
-
-type StoryNavigationDirection = "previous" | "next";
 
 type TripMapProps = {
   token: string;

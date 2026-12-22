@@ -414,4 +414,23 @@ describe("TripMap location marker", () => {
       "rollback-1", "rollback-2",
     ]);
   });
+
+  it("shows the story card of the checkpoint Replay stands on", async () => {
+    setupQueries();
+    mockReplayQueries({
+      stories: [
+        makeJournalEvent({ _id: "event-old", checkpointId: "checkpoint-old", title: "Old story", body: "Old note", occurredAt: 1000, lat: 47.61, lon: -122.31 }),
+        makeJournalEvent({ _id: "event-new", checkpointId: "checkpoint-new", title: "New story", body: "New note", occurredAt: 3000, lat: 47.63, lon: -122.33 }),
+      ],
+    });
+    render(<TripMap token="test-token" role="traveler" />);
+    await startReplay();
+    pauseReplayAtStart();
+
+    await waitFor(() => {
+      const card = document.querySelector("[data-replay-poi]");
+      expect(card).toHaveTextContent("Old story");
+      expect(card).toHaveTextContent("Old note");
+    });
+  });
 });
