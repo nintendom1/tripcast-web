@@ -15,6 +15,7 @@ import {
   makeJournalEvent,
   mockReplayQueries,
   startReplay,
+  pauseReplayAtStart,
   render,
   installLocationHooks,
 } from "./tripMapTestHarness";
@@ -100,6 +101,7 @@ describe("TripMap location marker", () => {
       ],
     });
 
+    const easesBeforeReplay = mapEaseTo.mock.calls.length;
     const replayHud = await startReplay();
     expect(replayHud).toBeInTheDocument();
     expect(replayHud).toHaveClass("bottom-[88px]");
@@ -107,7 +109,8 @@ describe("TripMap location marker", () => {
       // No more look-ahead: trail reveals point-by-point (1000) as the replay
       // progresses, so the focus marker and the path end stay in sync.
       expect(vi.mocked(useTripPath).mock.calls.some((call) => call[4] === 1000)).toBe(true);
-      expect(mapEaseTo).toHaveBeenLastCalledWith(
+      // The first camera move, not the latest: playback moves on to the next pin by itself.
+      expect(mapEaseTo.mock.calls[easesBeforeReplay]?.[0]).toEqual(
         expect.objectContaining({ center: [-122.31, 47.61] }),
       );
     });
@@ -377,7 +380,7 @@ describe("TripMap location marker", () => {
     mockReplayQueries({ breadcrumbs });
     render(<TripMap token="test-token" role="traveler" />);
     await startReplay();
-    fireEvent.click(screen.getByRole("button", { name: /pause replay/i }));
+    pauseReplayAtStart();
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
 
@@ -400,7 +403,7 @@ describe("TripMap location marker", () => {
     mockReplayQueries({ breadcrumbs });
     render(<TripMap token="test-token" role="traveler" />);
     await startReplay();
-    fireEvent.click(screen.getByRole("button", { name: /pause replay/i }));
+    pauseReplayAtStart();
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await userEvent.click(screen.getAllByRole("button", { name: "Delete" }).at(-1)!);
 
