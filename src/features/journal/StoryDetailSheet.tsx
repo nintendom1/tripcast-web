@@ -1,6 +1,6 @@
 import { prepareUploadedReplayImage } from "./replayImagePreparation";
 import { useEffect, useRef, useState } from "react";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { CalendarClock, ChevronLeft, ChevronRight, ImagePlus, MapPin as MapPinIcon, Trash2 } from "lucide-react";
 import Zoom from "react-medium-image-zoom";
 

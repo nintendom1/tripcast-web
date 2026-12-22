@@ -6,7 +6,6 @@ import { tripcastApi } from "../../convex/tripcastApi";
 import { Button } from "../../components/ui/button";
 import {
   Sheet,
-  SheetCloseButton,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -152,14 +151,6 @@ export function EmergencyResetContent({
   function setPending(nextPending: boolean) {
     setIsPending(nextPending);
     onPendingChange?.(nextPending);
-  }
-
-  function handleClose() {
-    if (isPending) return;
-    setIsConfirming(false);
-    setTyped("");
-    setError(null);
-    onClose();
   }
 
   async function runEmergencyReset() {

@@ -6,11 +6,10 @@ import { DesktopMapFrame } from "../layout/DesktopMapFrame";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import maplibregl, { Marker } from "maplibre-gl";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Crosshair, DollarSign, EyeOff, Pause, Play, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Crosshair, DollarSign, EyeOff, Play, Plus, Trash2, X } from "lucide-react";
 import {
   tripcastApi,
   type AddCheckpointArgs,
-  type AgentWriteAction,
   type BadgeType,
   type CheckpointMapPin,
   type CloakingPin,
@@ -24,7 +23,7 @@ import type {
   SelectedCoordinate,
 } from "./AddCheckpointSheet";
 import ReplayPoiCard from "./ReplayPoiCard";
-import { TripReplayHud, formatReplayTime } from "./TripReplayHud";
+import { TripReplayHud } from "./TripReplayHud";
 import {
   ProgressiveReplaySession,
   replayTransitionMs,
@@ -189,9 +188,6 @@ import {
   STRESS_VALUES,
   SCHEDULE_LABELS,
   SCHEDULE_VALUES,
-  ENERGY_SCORE_FOR_LEVEL,
-  STRESS_SCORE_FOR_LEVEL,
-  STOMACH_SCORE_FOR_LEVEL,
 } from "../travelstate/travelerStateUtils";
 import { isFiniteRouteCoordinate } from "../../lib/routeVoteUtils";
 import { TERMS } from "../../copy/terminology";
@@ -1274,7 +1270,6 @@ function ConvexCheckpointSheet({
         stateSection={stateSection}
         prefill={prefill}
         prefillImage={prefillImage}
-        onCheckpointCreated={onCheckpointCreated}
         onBack={onBack}
         onUploadImage={(file) => uploadStoryImage(file, () => convex.mutation(tripcastApi.checkpoints.generateStoryImageUploadUrl, { token }))}
         onCoordinateChange={(lat, lon) => {
@@ -1349,7 +1344,6 @@ export default function TripMap({
   const isLocationSharing = role === "traveler" && storedLiveSharing;
   const {
     currentTrip,
-    followerTrip,
     multiTripEnabled,
     viewingMode,
     viewingTripId,
@@ -1462,7 +1456,6 @@ export default function TripMap({
   const lastRecenterHeightRef = useRef<number>(-1);
   const music = useMusicSafe();
   const musicRef = useRef(music);
-  const convex = useConvex();
   // Imperative trip calls (replay paging, resume targets, story pins, photo trail lookup) read the viewed trip.
   const tripConvex = useTripConvex();
   const log = useDebugLogger("TripMap", "src/features/map/TripMap.tsx");
@@ -3193,7 +3186,7 @@ export default function TripMap({
             : null;
 
   // Where Follow AI Edits must not open anything (App reports its own). The second group is what it opens itself.
-  const isBusy = useIsBusy(
+  useIsBusy(
     {
       dockPane: activeDockTab !== null && activeDockTab !== "missions",
       travelerState: isTravelerStateOpen,

@@ -1,5 +1,3 @@
-import * as React from "react";
-
 /**
  * Pixel character palette — keys map to CSS variables from the Trail design
  * tokens so the sprite recolors automatically with the rest of the theme.

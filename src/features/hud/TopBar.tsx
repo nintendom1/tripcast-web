@@ -1,4 +1,3 @@
-import * as React from "react";
 import { Moon, Settings, Sun, SunMoon } from "lucide-react";
 import { cn } from "@/lib/utils";
 

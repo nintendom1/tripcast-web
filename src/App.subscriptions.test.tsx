@@ -131,20 +131,6 @@ async function startApp(role: "traveler" | "follower", token = TOKEN) {
   return view;
 }
 
-/** The server changed: every open subscription reads its answer again. */
-async function serverChanged() {
-  await act(async () => fake.update());
-  await settle();
-}
-
-
-async function openPrivatelyFromPane(trip: { title: string }) {
-  await userEvent.click(await screen.findByRole("button", { name: /^TripCast: Trips/ }));
-  await userEvent.click(await screen.findByRole("button", { name: new RegExp(`^${trip.title}`) }));
-  await userEvent.click(await screen.findByRole("button", { name: "Open privately" }));
-  await settle();
-}
-
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();

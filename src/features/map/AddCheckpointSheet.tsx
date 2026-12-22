@@ -12,7 +12,6 @@ import {
   SheetContent,
   SheetTitle,
 } from "../../components/ui/sheet";
-import { useMusicSafe } from "../../providers/MusicProvider";
 import { useDebugLogger } from "../../debug/useDebugLogger";
 import { useActiveUiContext } from "../../debug/useActiveUiContext";
 import {
@@ -61,7 +60,6 @@ type AddCheckpointSheetProps = {
   saveUnavailableMessage?: string;
   stateSection?: React.ReactNode;
   prefill?: CheckpointPrefill;
-  onCheckpointCreated?: (id: string, prefill?: CheckpointPrefill) => void;
   prefillImage?: StoryImageDraft;
   /** When provided AND a story prefill is active (mission completion path),
    *  the action row swaps the "Cancel" button for a "← Back" button that the
@@ -101,7 +99,6 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
     saveUnavailableMessage,
     stateSection,
     prefill,
-    onCheckpointCreated,
     onBack,
     onUploadImage,
     debugSource,
@@ -134,7 +131,6 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
   // lets that one self-initiated coordinate change through without a reset.
   const skipInitForCoordRef = useRef(false);
 
-  const music = useMusicSafe();
 
   const log = useDebugLogger("AddCheckpointSheet", "src/features/map/AddCheckpointSheet.tsx");
   const isFromMission = Boolean(prefill?.missionId);

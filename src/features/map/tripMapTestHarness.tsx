@@ -202,14 +202,6 @@ export const locationCheckpointSheetModule = {
   },
 };
 
-export const locationRouteVoteButtonModule = {
-  default: ({ onClick }: { onClick: () => void }) => (
-    <button type="button" onClick={onClick}>
-      Votes
-    </button>
-  ),
-};
-
 export const locationRouteVotePanelModule = {
   default: (props: {
     fallbackOrigin: { lat: number; lon: number } | null;

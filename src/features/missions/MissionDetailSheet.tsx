@@ -121,7 +121,6 @@ export default function MissionDetailSheet({
   role,
   isOwn,
   onClose,
-  onStartMission,
   onRequestCoordinatePick,
   onCoordinatePickSaved,
   onViewOnMap,
@@ -352,22 +351,6 @@ export default function MissionDetailSheet({
     setActionError(null);
     try {
       await deleteSilently({ token, missionId: Mission._id });
-      onClose();
-    } catch (e) {
-      setActionError(friendlyError(e));
-    } finally {
-      setIsWorking(false);
-    }
-  }
-
-  async function handleStart() {
-    if (!Mission || !startGate.allowed) return;
-    setIsWorking(true);
-    log.logUi("action:start", { missionId: Mission._id });
-    setActionError(null);
-    try {
-      await start({ token, missionId: Mission._id });
-      onStartMission?.();
       onClose();
     } catch (e) {
       setActionError(friendlyError(e));

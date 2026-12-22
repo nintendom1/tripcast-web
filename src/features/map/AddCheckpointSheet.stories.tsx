@@ -11,7 +11,6 @@ const meta = {
   argTypes: {
     onClose: { action: "closed" },
     onBack: { action: "back" },
-    onCheckpointCreated: { action: "checkpointCreated" },
   },
 } satisfies Meta<typeof AddCheckpointSheet>;
 

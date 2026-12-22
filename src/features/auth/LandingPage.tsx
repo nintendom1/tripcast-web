@@ -1,4 +1,3 @@
-import * as React from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Flag } from "lucide-react";
 
