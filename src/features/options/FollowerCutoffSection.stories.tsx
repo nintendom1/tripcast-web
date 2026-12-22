@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { FollowerCutoffSection } from "./OptionsSheet";
+import { FollowerCutoffSection } from "./FollowerCutoffSection";
 import { tripcastApi } from "../../convex/tripcastApi";
 import { useDebugLogger } from "../../debug/useDebugLogger";
 

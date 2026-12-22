@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { TripTickerSettings } from "./OptionsSheet";
+import { TripTickerSettings } from "./TripTickerSettings";
 
 /** @tag ai-generated */
 const meta: Meta<typeof TripTickerSettings> = {
