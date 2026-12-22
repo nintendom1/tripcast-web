@@ -208,6 +208,22 @@ describe("TripMap GPS Follow Mode at launch", () => {
     expectCameraIgnoredFix();
   });
 
+  it("Replay turns an active follow off, and closing it does not turn follow back on", async () => {
+    renderMap(following());
+    await deliverFix();
+    await expectFollowedFix();
+
+    const hud = await startTripReplay();
+    expectNotFollowing();
+    fireEvent.click(screen.getByRole("button", { name: "Close trip replay" }));
+    await waitFor(() => expect(hud).not.toBeInTheDocument());
+    mocks.easeTo.mockClear();
+    await deliverFix(0.61, 0.71);
+
+    expectNotFollowing();
+    expect(centersOf(mocks.easeTo)).toEqual([]);
+  });
+
   it("a private trip view at launch is not followed, also after returning to the current trip", async () => {
     const map = renderMap(viewingSummer());
     await deliverFix();
