@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { LoadingImage } from "./LoadingImage";
@@ -113,5 +114,26 @@ describe("LoadingImage", () => {
       expect(screen.queryByText("Failed to load")).not.toBeNull();
     });
     expect(onError).toHaveBeenCalled();
+  });
+
+  it("reveals an image that loads before passive effects run", async () => {
+    // A picked photo is a local blob: its load event can arrive between React's
+    // commit and the passive effects. A parent layout effect runs in that gap.
+    // decode() is async in browsers, so the reveal comes after those effects.
+    function LoadsAtCommit({ src }: { src: string }) {
+      useLayoutEffect(() => {
+        const img = document.querySelector("img")!;
+        img.decode = () => Promise.resolve();
+        fireEvent.load(img);
+      }, [src]);
+      return <LoadingImage src={src} />;
+    }
+
+    const { rerender } = render(<LoadsAtCommit src="blob:first" />);
+    await waitFor(() => expect(document.querySelector(".animate-spin")).toBeNull());
+
+    rerender(<LoadsAtCommit src="blob:second" />);
+    await waitFor(() => expect(document.querySelector(".animate-spin")).toBeNull());
+    expect(screen.queryByText("Failed to load")).toBeNull();
   });
 });

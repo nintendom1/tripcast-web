@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useLayoutEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, ImageOff } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -56,8 +56,10 @@ export function LoadingImage({
   const loadGenRef = useRef(0);
 
   // Reset status when the source changes; clear any pending sim-delay timer and
-  // invalidate any in-flight decode by advancing the load generation.
-  useEffect(() => {
+  // invalidate any in-flight decode by advancing the load generation. A layout
+  // effect, because a local photo can load before passive effects run: resetting
+  // after its load event would drop the reveal and leave the spinner up forever.
+  useLayoutEffect(() => {
     loadGenRef.current += 1;
     setInternalStatus(src ? "loading" : "error");
     return () => {

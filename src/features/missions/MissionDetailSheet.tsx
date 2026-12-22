@@ -53,7 +53,6 @@ type Props = {
   role: Role;
   isOwn?: boolean;
   onClose: () => void;
-  onStartMission?: () => void;
   onRequestCoordinatePick?: (
     callback: (coord: { lat: number; lon: number }) => void,
     options?: { initialCoord?: { lat: number; lon: number } | null },
