@@ -291,7 +291,7 @@ describe("BackgroundSaveProvider with trips", () => {
     expect(reportTripUnavailable).toHaveBeenCalledWith("trip-other");
   });
 
-  it("sends exactly today's arguments with multi-trip disabled (no tripId key)", async () => {
+  it("sends exactly today's arguments, plus the request id, with multi-trip disabled (no tripId key)", async () => {
     await mount({ multiTripEnabled: false, serverTripStatus: "known" });
     await act(async () => {
       await api.startSave(DATA);
@@ -301,7 +301,7 @@ describe("BackgroundSaveProvider with trips", () => {
       [
         "token", "source", "lat", "lon", "title", "note", "locationLabel", "showInStory", "imageSize", "imageId",
         "imageWidth", "imageHeight", "happenedAt", "missionId", "moodValue", "energyLevel", "stomachLevel",
-        "stressLevel", "schedulePressureLevel", "statusNote",
+        "stressLevel", "schedulePressureLevel", "statusNote", "clientRequestId",
       ].sort(),
     );
     expect(resolveTripAt).not.toHaveBeenCalled();
@@ -707,5 +707,60 @@ describe("BackgroundSaveProvider failures and retries", () => {
       schedulePressureLevel: "relaxed",
       statusNote: "tired but happy",
     });
+  });
+});
+
+describe("BackgroundSaveProvider request ids (backend #178)", () => {
+  const MISSION_DATA = { ...DATA, missionId: "m1", prefill: { completeMission: true } };
+
+  it("sends the save's own id, and the same one on every retry, so a lost reply cannot make a second Story", async () => {
+    addCheckpoint.mockRejectedValueOnce(new Error("offline"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+    });
+    await waitFor(() => expect(screen.getByTestId("state").textContent).toContain(":failed:"));
+    const id = api.saves[0].id;
+    expect(id).toBeTruthy();
+    await act(async () => {
+      await api.retrySave(id);
+    });
+    await waitFor(() => expect(addCheckpoint).toHaveBeenCalledTimes(2));
+    expect(sentArgs().map((a) => a.clientRequestId)).toEqual([id, id]);
+  });
+
+  it("keeps the id across a relaunch: a save reloaded from the store sends the id it was stored with", async () => {
+    seed({ id: "reloaded", tripId: "trip-other", status: "saving" });
+    await mount(sharedChanged);
+    await waitFor(() => expect(addCheckpoint).toHaveBeenCalledTimes(1));
+    expect(sentArgs()[0]).toMatchObject({ clientRequestId: "reloaded" });
+  });
+
+  it("gives each save its own id", async () => {
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(DATA);
+      await api.startSave(DATA);
+    });
+    await waitFor(() => expect(addCheckpoint).toHaveBeenCalledTimes(2));
+    const ids = sentArgs().map((a) => a.clientRequestId);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids.every((id) => typeof id === "string" && id.length > 0)).toBe(true);
+  });
+
+  it("sends the same id from a Mission written up as a Story, on a retry too", async () => {
+    completeMission.mockRejectedValueOnce(new Error("offline"));
+    await mount(onCurrent);
+    await act(async () => {
+      await api.startSave(MISSION_DATA);
+    });
+    await waitFor(() => expect(screen.getByTestId("state").textContent).toContain(":failed:"));
+    const id = api.saves[0].id;
+    await act(async () => {
+      await api.retrySave(id);
+    });
+    await waitFor(() => expect(completeMission).toHaveBeenCalledTimes(2));
+    expect(completeMission.mock.calls.map((call) => call[0].clientRequestId)).toEqual([id, id]);
+    expect(addCheckpoint).not.toHaveBeenCalled();
   });
 });

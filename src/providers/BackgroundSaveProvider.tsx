@@ -387,6 +387,8 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
             schedulePressureLevel: save.data.schedulePressureLevel as any,
             statusNote: save.data.statusNote,
             awardBadgeType: save.data.awardBadgeType as any,
+            // One id per save, kept in the queue: a retry after a lost reply gets the Story back.
+            clientRequestId: save.id,
             ...tripArg,
           });
         } else {
@@ -414,6 +416,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
             stressLevel: save.data.stressLevel as any,
             schedulePressureLevel: save.data.schedulePressureLevel as any,
             statusNote: save.data.statusNote,
+            clientRequestId: save.id,
             ...tripArg,
           } as any);
         }

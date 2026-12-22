@@ -22,6 +22,7 @@ Enable a "fire and forget" experience for saving pins. When a traveler taps "Sav
 ## Strategy for Maintenance
 - **Image Persistence**: We store the raw `Blob` in IndexedDB. Be careful with storage limits, though modern browsers handle several hundred MBs easily.
 - **Concurrency**: The provider currently supports multiple concurrent uploads, but the HUD only focuses on the most recent one.
+- **One Story per save**: every attempt sends the save's id as `clientRequestId`, so a retry after a lost reply gets the Story already made. Keep it when changing the retry code. Never send it from a form whose content can change between attempts: the retry would return the first Story and drop the edit.
 - **Auth**: The provider uses the `token` passed on mount. If the token changes (sign-out), pending uploads will fire with the stale token (a known limitation — see the auth gotcha file).
 
 ## Local Latency / Chaos Simulation
