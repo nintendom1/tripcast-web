@@ -30,10 +30,7 @@ Read only when touching the related area.
 
 ## Intro Sequence Theming
 
-The `IntroSequence` manages its own visual dark/light state independently of the global ThemeProvider.
-
-- **Two token families, never mixed.** Beats 0–4 hardcode Meadow brand tokens (`--meadow-*`) and are immune to ThemeProvider state — do not replace these with functional tokens. The theme beat (beat 5) switches to functional tokens (`--bg-paper`, `--ink-1`, `--card`) only when `isDarkPreview` is true.
-- **`isDarkPreview`, not `resolvedTheme`, drives visual state.** `resolvedTheme` from `useTheme()` is only consulted inside the `isDarkPreview` calculation (for the auto+night case). Nothing else in the intro should read from `resolvedTheme` directly to decide colors.
+- **The whole intro follows the theme.** `isDarkPreview` is `resolvedTheme === "constellation"` on every beat.
 - **`setMode` must be called when the user picks a theme.** The functional tokens get their dark values from `applyThemeVariables("constellation")`, which runs inside ThemeProvider when `setMode("constellation")` is called. Without it, functional tokens still carry Meadow values and the dark preview renders incorrectly.
 - **Adding `.dark` to the intro container div does not change CSS variable values.** TripCast variables are set as inline styles on `:root` by JavaScript, not via a `.dark { }` CSS rule. The class is a conventional marker only.
 
@@ -93,6 +90,8 @@ The crosshair picker (`src/features/map/TripMap.tsx`) lets a form capture a coor
 - Traveler manages Travel Funds; Followers see the meter and public per-target totals only.
 - Exchange rate field means "Local currency per 1 USD": `usdAmount = localAmount / localCurrencyPerUsd`.
 - Per-transaction rate and USD amount are frozen at write time.
+- Daily mode: the budget is a per-day USD allowance from a required start date (earlier transactions don't count); only overspending carries forward, and day boundaries are the browser's local ones.
+- Editing a transaction's "Happened at" changes funds math only, never linked Story, Mission or Activity times.
 - Inline transaction sections auto-open only when `prefill.localAmount` is defined. Do not auto-open on title-only prefill; it blocks mission completion with an unintended amount-required error.
 
 ## Journal And Activity
