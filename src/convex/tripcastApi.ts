@@ -87,6 +87,8 @@ export type AddCheckpointArgs = {
   stressScore?: number;
   schedulePressureLevel?: TravelerSchedulePressureLevel;
   statusNote?: string;
+  // The app's id for this save, kept across retries: a repeat returns the Story already made.
+  clientRequestId?: string;
   // Optional inline Travel Funds transaction (atomic with checkpoint save).
   // Linked IDs are filled server-side: checkpointId from the new checkpoint,
   // and missionId/activityId from the active current activity when available.
@@ -2403,6 +2405,7 @@ export const tripcastApi = {
         stressScore?: number;
         schedulePressureLevel?: TravelerSchedulePressureLevel;
         statusNote?: string;
+        clientRequestId?: string;
         tripId?: string;
       },
       string
