@@ -44,7 +44,7 @@ Read only when touching the related area.
 ## Replay And Live Trail
 
 - Normal map load should keep using the bounded recent Live Trail queries. Whole-trip breadcrumbs are loaded by replay as a one-shot paged Convex query, not as a full-history reactive subscription.
-- Traveler replay should not pass the Follower cutoff to the replay Live Trail query. The Traveler's normal map can still use the cutoff preview state, but replay is the escape hatch for seeing the whole trip.
+- Traveler Replay skips everything before the Follower cutoff, like the Traveler's map: pass the cutoff to the replay Live Trail query too. "Show all" clears it and restores the whole trip for both.
 - Follower replay relies on backend cutoff enforcement for Live Trail samples. Frontend debug logs may show `cutoffApplied: null` for Followers because the server applies the effective cutoff internally.
 - Delete Trail mini-map state is driven by selected sample IDs. Retained breadcrumbs should remain grey, while selected/deleting points use the destructive trail color; keep the GeoJSON `selected` property in sync when ranges, modes, or checkboxes change.
 

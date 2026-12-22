@@ -5678,10 +5678,6 @@ export default function TripMap({
               music.sfx("close");
               setIsMissionsPanelOpen(false);
             }}
-            onStartMission={() => {
-              music.sfx("success");
-              setIsMissionsPanelOpen(false);
-            }}
             onRequestCoordinatePick={handleRequestMissionCoordinatePick}
             onCoordinatePickSaved={clearPreviewPin}
             isPickingCoordinate={isPickingCoordinate}

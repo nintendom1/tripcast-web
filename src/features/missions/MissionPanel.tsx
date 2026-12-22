@@ -39,7 +39,6 @@ type Props = {
   sessionId?: string;
   userId?: string;
   onClose: () => void;
-  onStartMission?: () => void;
   onRequestCoordinatePick?: (
     callback: (coord: { lat: number; lon: number }) => void,
     options?: { initialCoord?: { lat: number; lon: number } | null },
@@ -100,7 +99,6 @@ export default function MissionPanel({
   role,
   userId,
   onClose,
-  onStartMission,
   onRequestCoordinatePick,
   onCoordinatePickSaved,
   isPickingCoordinate,
@@ -420,10 +418,6 @@ export default function MissionPanel({
                 role={role}
                 isOwn={selectedMission.isOwn}
                 onClose={() => goToList()}
-                onStartMission={() => {
-                  onStartMission?.();
-                  goToList(null);
-                }}
                 onRequestCoordinatePick={onRequestCoordinatePick}
                 onCoordinatePickSaved={onCoordinatePickSaved}
                 onCompleteAsStory={
