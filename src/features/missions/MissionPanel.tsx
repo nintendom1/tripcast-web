@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTripMutation, useTripQuery } from "../../convex/useTrip";
 import { Plus, RadioTower, Trophy } from "lucide-react";
 import { FilterButton } from "../../components/ui/FilterButton";
@@ -30,6 +30,7 @@ import { useActiveUiContext } from "../../debug/useActiveUiContext";
 import { TERMS } from "../../copy/terminology";
 import { useSheetPersonalities } from "../redesign/sheetPersonality";
 import { useFollowerCutoffPreview } from "../options/followerCutoffPreview";
+import { useMissionHighlight } from "./useMissionHighlight";
 
 type Props = {
   open: boolean;
@@ -476,8 +477,7 @@ function TravelerListView({
   onRequestNavigateToMission?: (coord: { lat: number; lon: number }) => void;
   onOpenDetail: (c: Mission, isOwn?: boolean) => void;
 }) {
-  const [highlightedMissionId, setHighlightedMissionId] = useState<string | null>(null);
-  const highlightTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const { highlightedMissionId, queueMissionHighlight } = useMissionHighlight();
   const rawMissions = useTripQuery(tripcastApi.missions.travelerListMissions, { token });
   const preview = useFollowerCutoffPreview("traveler", token);
   const allMissions = useMemo(
@@ -486,35 +486,6 @@ function TravelerListView({
       : rawMissions,
     [rawMissions, preview.cutoffAt],
   );
-  function clearHighlightTimers() {
-    for (const timer of highlightTimersRef.current) {
-      clearTimeout(timer);
-    }
-    highlightTimersRef.current = [];
-  }
-
-  useEffect(() => {
-    return () => {
-      for (const timer of highlightTimersRef.current) {
-        clearTimeout(timer);
-      }
-      highlightTimersRef.current = [];
-    };
-  }, []);
-
-  function queueMissionHighlight(id: string) {
-    clearHighlightTimers();
-    const scrollTimer = setTimeout(() => {
-      document
-        .querySelector(`[data-mission-id="${id}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      setHighlightedMissionId(id);
-      const clearTimer = setTimeout(() => setHighlightedMissionId(null), 2000);
-      highlightTimersRef.current = [clearTimer];
-    }, 100);
-    highlightTimersRef.current = [scrollTimer];
-  }
-
   useEffect(() => {
     if (!pendingOpenMissionId || !allMissions) return;
     const Mission = allMissions.find((c) => c._id === pendingOpenMissionId);
@@ -742,8 +713,7 @@ function FollowerListView({
   onOpenDetail: (c: Mission, isOwn?: boolean) => void;
 }) {
   const [tab, setTab] = useState<FollowerTab>("active");
-  const [highlightedMissionId, setHighlightedMissionId] = useState<string | null>(null);
-  const highlightTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const { highlightedMissionId, queueMissionHighlight } = useMissionHighlight();
 
   const myMissions = useTripQuery(tripcastApi.missions.followerListMyMissions, { token });
 
@@ -752,35 +722,6 @@ function FollowerListView({
   const mine = myMissions?.mine ?? [];
   const publicMissions = myMissions?.public ?? [];
   const mineIds = new Set(mine.map((c) => c._id));
-
-  function clearHighlightTimers() {
-    for (const timer of highlightTimersRef.current) {
-      clearTimeout(timer);
-    }
-    highlightTimersRef.current = [];
-  }
-
-  useEffect(() => {
-    return () => {
-      for (const timer of highlightTimersRef.current) {
-        clearTimeout(timer);
-      }
-      highlightTimersRef.current = [];
-    };
-  }, []);
-
-  function queueMissionHighlight(id: string) {
-    clearHighlightTimers();
-    const scrollTimer = setTimeout(() => {
-      document
-        .querySelector(`[data-mission-id="${id}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      setHighlightedMissionId(id);
-      const clearTimer = setTimeout(() => setHighlightedMissionId(null), 2000);
-      highlightTimersRef.current = [clearTimer];
-    }, 100);
-    highlightTimersRef.current = [scrollTimer];
-  }
 
   useEffect(() => {
     if (!pendingOpenMissionId || !myMissions) return;

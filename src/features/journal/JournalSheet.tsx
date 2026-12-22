@@ -31,7 +31,7 @@ import { useIsCompactWidth } from "../../lib/useIsCompactWidth";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
-import { cn, formatCoordinate, parseLocalDatetimeInputValue, toLocalDatetimeInputValue } from "@/lib/utils";
+import { cn, parseLocalDatetimeInputValue, toLocalDatetimeInputValue } from "@/lib/utils";
 import { getStateEmoji } from "../travelstate/travelerStateUtils";
 import { formatUsd } from "../travelfunds/currency";
 import { useDebugLogger } from "../../debug/useDebugLogger";
@@ -44,7 +44,7 @@ import { useSheetPersonalities, type SheetPersonality } from "../redesign/sheetP
 import { extractImageMetadata, uploadStoryImage, validateStoryImageFile, type ImageMetadata } from "./storyImageUpload";
 import { useFollowerCutoffPreview } from "../options/followerCutoffPreview";
 import { LoadingImage } from "../../components/ui/LoadingImage";
-import { ConfirmModal } from "../../components/ui/ConfirmModal";
+import { PhotoMetadataConfirm, type PendingPhotoMetadata } from "./PhotoMetadataConfirm";
 import { useTripConvex, useTripMutation, useTripQuery } from "../../convex/useTrip";
 import { PrivateTripTargetLabel } from "../trips/privateTripView";
 import { useRecaptureOnOpen } from "./useRecaptureOnOpen";
@@ -211,11 +211,7 @@ export default function JournalSheet({
   const [storyImageSize, setStoryImageSize] = useState<StoryImageSize>("medium");
   const [storyHappenedAt, setStoryHappenedAt] = useState<string>(() => toLocalDatetimeInputValue(new Date()));
   const [storyMetadata, setStoryMetadata] = useState<ImageMetadata | null>(null);
-  const [confirmMetadata, setConfirmMetadata] = useState<{
-    type: "date" | "gps";
-    newValue: string | { lat: number; lon: number };
-    oldValue: string | { lat: number; lon: number };
-  } | null>(null);
+  const [confirmMetadata, setConfirmMetadata] = useState<PendingPhotoMetadata | null>(null);
   const metadataRequestIdRef = useRef(0);
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -361,10 +357,10 @@ export default function JournalSheet({
     if (!confirmMetadata) return;
 
     if (confirmMetadata.type === "date") {
-      setStoryHappenedAt(confirmMetadata.newValue as string);
+      setStoryHappenedAt(confirmMetadata.newValue);
       log.logInteraction("metadata:apply-date", { source: "create", value: confirmMetadata.newValue });
     } else if (confirmMetadata.type === "gps") {
-      const { lat, lon } = confirmMetadata.newValue as { lat: number; lon: number };
+      const { lat, lon } = confirmMetadata.newValue;
       setStoryLat(lat);
       setStoryLon(lon);
       log.logInteraction("metadata:apply-gps", { source: "create", lat, lon });
@@ -675,48 +671,9 @@ export default function JournalSheet({
                 <p className="rounded-md border border-[var(--ink-danger)] bg-[var(--bg-danger)] px-3 py-2 text-sm text-[var(--ink-danger)]" role="alert">{createError}</p>
               )}
 
-              <ConfirmModal
-                open={confirmMetadata !== null}
-                onOpenChange={(open) => {
-                  if (!open) setConfirmMetadata(null);
-                }}
-                title={confirmMetadata?.type === "date" ? "Update date/time?" : "Update location?"}
-                description={
-                  <div className="space-y-3">
-                    <p>Use the metadata from the photo instead of the current value?</p>
-                    <div className="grid grid-cols-2 gap-4 rounded-lg bg-[var(--bg-paper-2)] p-3 text-xs">
-                      <div className="space-y-1">
-                        <span className="font-bold uppercase tracking-wider text-[var(--ink-3)]">Current</span>
-                        <div className="font-mono text-[var(--ink-1)]">
-                          {confirmMetadata?.type === "date" ? (
-                            confirmMetadata.oldValue as string
-                          ) : typeof confirmMetadata?.oldValue === "string" ? (
-                            confirmMetadata.oldValue
-                          ) : (
-                            <>
-                              {formatCoordinate((confirmMetadata?.oldValue as any)?.lat ?? 0)},<br />
-                              {formatCoordinate((confirmMetadata?.oldValue as any)?.lon ?? 0)}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <span className="font-bold uppercase tracking-wider text-[var(--flag)]">Photo</span>
-                        <div className="font-mono text-[var(--ink-1)]">
-                          {confirmMetadata?.type === "date" ? (
-                            confirmMetadata.newValue as string
-                          ) : (
-                            <>
-                              {formatCoordinate((confirmMetadata?.newValue as any)?.lat ?? 0)},<br />
-                              {formatCoordinate((confirmMetadata?.newValue as any)?.lon ?? 0)}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                }
-                confirmLabel="Update"
+              <PhotoMetadataConfirm
+                pending={confirmMetadata}
+                onCancel={() => setConfirmMetadata(null)}
                 onConfirm={confirmMetadataChange}
               />
 

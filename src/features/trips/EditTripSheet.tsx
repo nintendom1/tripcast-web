@@ -1,29 +1,16 @@
-import { useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetBody, SheetCloseButton, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useOnlineStatus } from "../../components/resilience/useOnlineStatus";
 import { tripcastApi, type TripCard, type TripDetailsPatch } from "../../convex/tripcastApi";
 import { useTripMutation } from "../../convex/useTrip";
-import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { useTripContext } from "../../providers/TripContextProvider";
+import { TripFormSheet } from "./TripFormSheet";
 import { tripErrorInfo } from "./tripSwitchState";
 
 // Shared by the create and edit sheets. They live here, not in CreateTripSheet, because that sheet is a lazy chunk
 // (it lists trips) and this file must not pull its subscription into the header.
 export const TRIP_TITLE_MAX = 80;
-
-/**
- * The create and edit sheets: full width from the bottom, over the Trips pane, below the status bar. (`cn` keeps the
- * last `max-h`, so this replaces the bottom sheet's 85dvh.)
- */
-export const TRIP_FORM_SHEET_CLASS = "max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)]";
-
-/** The form body's bottom padding: clear of the home indicator, plus the keyboard so Save can scroll above it. */
-export function tripFormBodyStyle(keyboardInset: number): CSSProperties {
-  return { paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${keyboardInset}px)` };
-}
 
 export type TripDetailsValues = { title: string; destinations: string; start: string; end: string };
 export type TripDetailsErrors = { title?: string; dates?: string };
@@ -158,9 +145,6 @@ export type EditTripSheetProps = {
 export function EditTripSheet({ card, onClose, returnFocusRef }: EditTripSheetProps) {
   const { token } = useTripContext();
   const updateTrip = useTripMutation(tripcastApi.trips.updateTrip);
-  const online = useOnlineStatus();
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const keyboardInset = useKeyboardInset();
   const [values, setValues] = useState(() => valuesOf(card));
   // What the form started from (or was last reloaded to): only fields that differ from it are sent.
   const [baseline, setBaseline] = useState(() => valuesOf(card));
@@ -210,60 +194,32 @@ export function EditTripSheet({ card, onClose, returnFocusRef }: EditTripSheetPr
   };
 
   return (
-    <Sheet open onOpenChange={(open) => (open || saving ? undefined : onClose())}>
-      {/* Focus lands on the sheet, not a field, so no keyboard pops up on open. */}
-      <SheetContent
-        ref={sheetRef}
-        side="bottom"
-        nestedDialog
-        initialFocus={sheetRef}
-        finalFocus={returnFocusRef}
-        className={TRIP_FORM_SHEET_CLASS}
-      >
-        <SheetHeader className="flex-row items-center justify-between">
-          <SheetTitle>Edit {card.title}</SheetTitle>
-          <SheetCloseButton />
-        </SheetHeader>
-        <SheetBody style={tripFormBodyStyle(keyboardInset)}>
-          <form
-            className="mx-auto grid w-full max-w-md gap-4"
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            <TripDetailsFields
-              idPrefix={`edit-trip-${card.tripId}`}
-              values={values}
-              errors={errors}
-              onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
-            />
-            {!online ? <p className="text-xs text-[var(--ink-3)]">You're offline.</p> : null}
-            {conflict ? (
-              <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--ink-danger)]">
-                <span>Changed elsewhere. Reload?</span>
-                <Button type="button" variant="outline" size="sm" onClick={reload}>
-                  Reload
-                </Button>
-              </div>
-            ) : null}
-            {serverError ? (
-              <p role="alert" className="text-xs text-[var(--ink-danger)]">
-                {serverError}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving || conflict || !online}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </form>
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
+    <TripFormSheet
+      title={<>Edit {card.title}</>}
+      notice={
+        conflict ? (
+          <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[var(--ink-danger)]">
+            <span>Changed elsewhere. Reload?</span>
+            <Button type="button" variant="outline" size="sm" onClick={reload}>
+              Reload
+            </Button>
+          </div>
+        ) : null
+      }
+      serverError={serverError}
+      saving={saving}
+      submitLabel={saving ? "Saving…" : "Save"}
+      submitBlocked={conflict}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
+    >
+      <TripDetailsFields
+        idPrefix={`edit-trip-${card.tripId}`}
+        values={values}
+        errors={errors}
+        onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
+      />
+    </TripFormSheet>
   );
 }

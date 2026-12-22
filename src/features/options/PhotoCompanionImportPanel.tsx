@@ -28,6 +28,7 @@ import { useMusicSafe } from "../../providers/MusicProvider";
 import { useDebugLogger } from "../../debug/useDebugLogger";
 import { useBackgroundSave } from "../../providers/BackgroundSaveProvider";
 import { recordUploadedFileBytes } from "../../lib/usageBaselines";
+import { runWithLimit } from "../../lib/runWithLimit";
 
 type ImportState =
   | { type: "idle" }
@@ -45,29 +46,6 @@ type ImportState =
       failedItems: Array<{ pinRef: string; path: string; status: string; message?: string }>;
     }
   | { type: "error"; message: string };
-
-async function runWithLimit<T, R>(
-  limit: number,
-  items: T[],
-  fn: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = [];
-  const executing = new Set<Promise<void>>();
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const index = i;
-    const p = Promise.resolve().then(() => fn(item)).then((res) => {
-      results[index] = res;
-      executing.delete(p);
-    });
-    executing.add(p);
-    if (executing.size >= limit) {
-      await Promise.race(executing);
-    }
-  }
-  await Promise.all(executing);
-  return results;
-}
 
 /**
  * `tripTarget`: the trip the hosting Bulk Import sheet captured when it opened. Every call (the orphan audit, each

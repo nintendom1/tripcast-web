@@ -1,22 +1,18 @@
-import { useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import { useMutation } from "convex/react";
 import { ErrorBoundary } from "react-error-boundary";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetBody, SheetCloseButton, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useOnlineStatus } from "../../components/resilience/useOnlineStatus";
 import { tripcastApi } from "../../convex/tripcastApi";
-import { useKeyboardInset } from "../../hooks/useKeyboardInset";
 import { useTripContext } from "../../providers/TripContextProvider";
 import {
   dateInputToMs,
-  TRIP_FORM_SHEET_CLASS,
   TripDetailsFields,
-  tripFormBodyStyle,
   validateTripDetails,
   type TripDetailsErrors,
   type TripDetailsValues,
 } from "./EditTripSheet";
+import { TripFormSheet } from "./TripFormSheet";
 import { tripErrorInfo } from "./tripSwitchState";
 import { useTravelerTrips } from "./useTravelerTrips";
 
@@ -115,9 +111,6 @@ export type CreateTripSheetProps = {
 export function CreateTripSheet({ onClose, onCreated, returnFocusRef }: CreateTripSheetProps) {
   const { token } = useTripContext();
   const createTrip = useMutation(tripcastApi.trips.createTrip);
-  const online = useOnlineStatus();
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const keyboardInset = useKeyboardInset();
   const [values, setValues] = useState<TripDetailsValues>({ title: "", destinations: "", start: "", end: "" });
   const [copyFrom, setCopyFrom] = useState<CopySource>(DEFAULTS_SOURCE);
   const [errors, setErrors] = useState<TripDetailsErrors | null>(null);
@@ -151,58 +144,25 @@ export function CreateTripSheet({ onClose, onCreated, returnFocusRef }: CreateTr
   };
 
   return (
-    <Sheet open onOpenChange={(open) => (open || saving ? undefined : onClose())}>
-      {/* Focus lands on the sheet, not a field, so no keyboard pops up on open. */}
-      <SheetContent
-        ref={sheetRef}
-        side="bottom"
-        nestedDialog
-        initialFocus={sheetRef}
-        finalFocus={returnFocusRef}
-        className={TRIP_FORM_SHEET_CLASS}
+    <TripFormSheet
+      title="Create trip"
+      serverError={serverError}
+      saving={saving}
+      submitLabel={saving ? "Creating…" : "Create trip"}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
+    >
+      <TripDetailsFields
+        idPrefix="create-trip"
+        values={values}
+        errors={errors}
+        onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
       >
-        <SheetHeader className="flex-row items-center justify-between">
-          <SheetTitle>Create trip</SheetTitle>
-          <SheetCloseButton />
-        </SheetHeader>
-        <SheetBody style={tripFormBodyStyle(keyboardInset)}>
-          <form
-            className="mx-auto grid w-full max-w-md gap-4"
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            <TripDetailsFields
-              idPrefix="create-trip"
-              values={values}
-              errors={errors}
-              onChange={(patch) => setValues((prev) => ({ ...prev, ...patch }))}
-            >
-              <ErrorBoundary
-                fallbackRender={() => <CopyFromSelect value={copyFrom} onChange={setCopyFrom} trips={[]} />}
-              >
-                <CopyFromOptions value={copyFrom} onChange={setCopyFrom} />
-              </ErrorBoundary>
-            </TripDetailsFields>
-            {!online ? <p className="text-xs text-[var(--ink-3)]">You're offline.</p> : null}
-            {serverError ? (
-              <p role="alert" className="text-xs text-[var(--ink-danger)]">
-                {serverError}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving || !online}>
-                {saving ? "Creating…" : "Create trip"}
-              </Button>
-            </div>
-          </form>
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
+        <ErrorBoundary fallbackRender={() => <CopyFromSelect value={copyFrom} onChange={setCopyFrom} trips={[]} />}>
+          <CopyFromOptions value={copyFrom} onChange={setCopyFrom} />
+        </ErrorBoundary>
+      </TripDetailsFields>
+    </TripFormSheet>
   );
 }
