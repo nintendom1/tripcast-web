@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks secrets (gitleaks) and personal data (privacy-check) in what is staged.
+set -e
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed, so the commit is blocked. Install it: brew install gitleaks" >&2
+  exit 1
+fi
+gitleaks git --pre-commit --staged --redact --config .gitleaks.toml
+node scripts/privacy-check.mjs staged

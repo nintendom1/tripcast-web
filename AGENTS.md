@@ -17,7 +17,7 @@ When given a brief path, you are a worker:
 - Do not hand-write Convex function references. Regenerate in backend with `npm run export:web-api`, then copy the generated file.
 - Before changing native iOS behavior, a public backend API, or Traveler-produced data consumed by Followers, compare both repos against `main`: the iOS code on `main` must still write to the candidate backend and the Follower web code on `main` must still query and render the data. Removed or newly required arguments, renamed functions, changed field types/nullability, and new unhandled enum values are breaking unless the user approves a coordinated rollout.
 - All Convex calls that require auth pass an explicit `token`; do not use `clientId`.
-- Do not commit secrets, `.env`, or `.env.local`. Gitleaks is part of commit/PR work: before pushing run `gitleaks git --config .gitleaks.toml --redact --verbose .` (CI scans full history). In docs use placeholders the `tripcast-convex-url` rule won't match, e.g. `https://<your-slug>.convex.cloud`.
+- Do not commit secrets, `.env`, or `.env.local`. Gitleaks is part of commit/PR work: the git hooks run it and `scripts/privacy-check.mjs`; never `--no-verify` (CI scans full history). In docs use placeholders the `tripcast-convex-url` rule won't match, e.g. `https://<your-slug>.convex.cloud`.
 - Public repo: no AI-session or dashboard links in files, commits or PRs.
 - Keep UI barebones for now; use MapLibre GL JS, no paid or token-based map providers.
 - After two failed attempts, stop and report what failed and what to try next.

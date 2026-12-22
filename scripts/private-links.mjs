@@ -26,9 +26,9 @@ const problems = (fields) => fields.flatMap(([field, text]) => findPrivateLinks(
 
 const git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
-/** The message without the `commit --verbose` diff, which git drops. Comment lines stay: `git commit -m` keeps them. */
+/** The message without the `commit --verbose` diff, which git drops. A lone scissors line in `-m` text is kept by git. Comment lines stay: `git commit -m` keeps them. */
 export function commitMessageText(raw) {
-  return raw.split(/^. -+ >8 -+$/m)[0];
+  return raw.split(/^. -+ >8 -+\n. Do not modify or remove the line above/m)[0];
 }
 
 function commitFields(from, to, cwd) {
@@ -68,7 +68,7 @@ export function installHooks(cwd = process.cwd()) {
   const real = (dir) => (existsSync(dir) ? realpathSync(dir) : path.resolve(cwd, dir));
   const isDefault = current === "" || real(path.resolve(cwd, current)) === real(defaultDir);
   const inUse = existsSync(defaultDir) && readdirSync(defaultDir).some((file) => !file.endsWith(".sample"));
-  if (!isDefault || inUse) return "NOT installed: other git hooks are in use; call .githooks/commit-msg from them";
+  if (!isDefault || inUse) return "NOT installed: other git hooks are in use; call the .githooks scripts from them";
   git(["config", "core.hooksPath", ".githooks"], cwd);
   return "installed";
 }
@@ -85,7 +85,13 @@ function main([mode, file]) {
   }
   let found;
   if (mode === "commit-msg" && file) {
-    found = problems([["commit message", commitMessageText(readFileSync(file, "utf8"))]]);
+    let raw;
+    try {
+      raw = readFileSync(file, "utf8");
+    } catch (error) {
+      throw new Error(`cannot read the message file (${error.code})`); // the path itself may be private
+    }
+    found = problems([["commit message", commitMessageText(raw)]]);
   } else if (mode === "ci") {
     found = checkEvent(process.env.GITHUB_EVENT_NAME, JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")));
   } else {

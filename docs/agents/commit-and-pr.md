@@ -1,5 +1,11 @@
 # Commit & PR Protocol
 
+## Privacy (Public Repo)
+
+* Git hooks block secrets and personal data in files, names, messages and identities. Never `--no-verify`.
+* Private term list: `~/.config/tripcast/private-terms.txt`.
+* Before posting a PR or issue body: `node scripts/privacy-check.mjs text <file>`.
+
 ## Commits
 
 * Prefix, lowercase type/scope: `feat: `, `fix: `, `docs: `, `chore: `, `refactor: `, `dev: `.
@@ -35,11 +41,11 @@ Now, <new state or outcome. Focus on the User Experience if applicable>.
 ## Example
 
 ```text
-Before, Travelers and Followers opened the app to the Seattle fallback even when the trip had better location context. The map felt disconnected until the user centered it.
-Now, Travelers open near their current location when permission is available, and Followers open near the Traveler's live location or latest valid pin. The map starts close to the trip without a tap.
+Before, Travelers and Followers opened the app to the Seattle fallback even when the trip had better location context.
+Now, the map starts close to the trip without a tap.
 
 ## Summary
-- Added launch-centering for Traveler and Follower map views.
+- Added launch-centering for both map views.
 
 ## Testing
 - npm run validate

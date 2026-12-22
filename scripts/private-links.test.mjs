@@ -83,7 +83,7 @@ describe("commit-msg", () => {
   });
 
   it("ignores the verbose diff but not comment-like lines", () => {
-    expect(commitMessageText(`fix: A\n# ------------------------ >8 ------------------------\n-${SESSION}\n`)).toBe("fix: A\n");
+    expect(commitMessageText(`fix: A\n# ------------------------ >8 ------------------------\n# Do not modify or remove the line above.\n-${SESSION}\n`)).toBe("fix: A\n");
     expect(hook(`fix: A\n\n# ${SESSION}\n`).status).toBe(1);
   });
 });
