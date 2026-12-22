@@ -30,6 +30,7 @@ import {
   type PhotoCompanionArchivePhoto,
   type PhotoCompanionContentType,
 } from "./photoCompanionArchive";
+import { runWithLimit } from "../../lib/runWithLimit";
 
 // Convex caps query return arrays at 8192 elements. The export folds every
 // table (checkpoints, missions, votes, transactions, breadcrumbs) into one
@@ -88,29 +89,6 @@ function isExportCounts(value: unknown): value is ExportCounts {
 function truncationNote(kinds: string[] | undefined): string {
   const named = kinds && kinds.length > 0 ? `: ${kinds.join(", ")}` : "";
   return `This export is incomplete. A limit was reached${named}. Narrow the date range and export again.`;
-}
-
-async function runWithLimit<T, R>(
-  limit: number,
-  items: T[],
-  fn: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = [];
-  const executing = new Set<Promise<void>>();
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const index = i;
-    const p = Promise.resolve().then(() => fn(item)).then((res) => {
-      results[index] = res;
-      executing.delete(p);
-    });
-    executing.add(p);
-    if (executing.size >= limit) {
-      await Promise.race(executing);
-    }
-  }
-  await Promise.all(executing);
-  return results;
 }
 
 /**

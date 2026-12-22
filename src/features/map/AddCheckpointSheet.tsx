@@ -21,7 +21,7 @@ import {
   type StoryImageDraft,
 } from "../journal/storyImageUpload";
 import { LoadingImage } from "../../components/ui/LoadingImage";
-import { ConfirmModal } from "../../components/ui/ConfirmModal";
+import { PhotoMetadataConfirm, type PendingPhotoMetadata } from "../journal/PhotoMetadataConfirm";
 import { InfoTooltip } from "../../components/ui/info-tooltip";
 import { formatCoordinate, parseLocalDatetimeInputValue, toLocalDatetimeInputValue } from "@/lib/utils";
 import { PrivateTripTargetLabel } from "../trips/privateTripView";
@@ -118,11 +118,7 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
     return toLocalDatetimeInputValue(initial);
   });
   const [metadata, setMetadata] = useState<ImageMetadata | null>(null);
-  const [confirmMetadata, setConfirmMetadata] = useState<{
-    type: "date" | "gps";
-    newValue: string | { lat: number; lon: number };
-    oldValue: string | { lat: number; lon: number };
-  } | null>(null);
+  const [confirmMetadata, setConfirmMetadata] = useState<PendingPhotoMetadata | null>(null);
   // Monotonic id so an in-flight EXIF read for a superseded photo can't clobber
   // the metadata of the photo the user actually ended up with.
   const metadataRequestIdRef = useRef(0);
@@ -275,10 +271,10 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
     if (!confirmMetadata) return;
 
     if (confirmMetadata.type === "date") {
-      setHappenedAtInput(confirmMetadata.newValue as string);
+      setHappenedAtInput(confirmMetadata.newValue);
       log.logInteraction("metadata:apply-date", { value: confirmMetadata.newValue });
     } else if (confirmMetadata.type === "gps") {
-      const { lat, lon } = confirmMetadata.newValue as { lat: number; lon: number };
+      const { lat, lon } = confirmMetadata.newValue;
       // Refining the coordinate must not reset the form the traveler is filling in.
       skipInitForCoordRef.current = true;
       onCoordinateChange?.(lat, lon);
@@ -552,46 +548,9 @@ export default function AddCheckpointSheet(props: AddCheckpointSheetProps) {
             </p>
           ) : null}
 
-          <ConfirmModal
-            open={confirmMetadata !== null}
-            onOpenChange={(open) => {
-              if (!open) setConfirmMetadata(null);
-            }}
-            title={confirmMetadata?.type === "date" ? "Update date/time?" : "Update location?"}
-            description={
-              <div className="space-y-3">
-                <p>Use the metadata from the photo instead of the current value?</p>
-                <div className="grid grid-cols-2 gap-4 rounded-lg bg-[var(--bg-paper-2)] p-3 text-xs">
-                  <div className="space-y-1">
-                    <span className="font-bold uppercase tracking-wider text-[var(--ink-3)]">Current</span>
-                    <div className="font-mono text-[var(--ink-1)]">
-                      {confirmMetadata?.type === "date" ? (
-                        confirmMetadata.oldValue as string
-                      ) : (
-                        <>
-                          {formatCoordinate((confirmMetadata?.oldValue as any)?.lat ?? 0)},<br />
-                          {formatCoordinate((confirmMetadata?.oldValue as any)?.lon ?? 0)}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <span className="font-bold uppercase tracking-wider text-[var(--flag)]">Photo</span>
-                    <div className="font-mono text-[var(--ink-1)]">
-                      {confirmMetadata?.type === "date" ? (
-                        confirmMetadata.newValue as string
-                      ) : (
-                        <>
-                          {formatCoordinate((confirmMetadata?.newValue as any)?.lat ?? 0)},<br />
-                          {formatCoordinate((confirmMetadata?.newValue as any)?.lon ?? 0)}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            }
-            confirmLabel="Update"
+          <PhotoMetadataConfirm
+            pending={confirmMetadata}
+            onCancel={() => setConfirmMetadata(null)}
             onConfirm={confirmMetadataChange}
           />
           <div

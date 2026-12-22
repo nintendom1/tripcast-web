@@ -7,7 +7,16 @@ import {
   getAllPendingSaves
 } from "../lib/idb";
 import { useConvex, useMutation } from "convex/react";
-import { tripcastApi } from "../convex/tripcastApi";
+import {
+  tripcastApi,
+  type BadgeType,
+  type CheckpointSource,
+  type TravelerEnergyLevel,
+  type TravelerMoodValue,
+  type TravelerSchedulePressureLevel,
+  type TravelerStomachLevel,
+  type TravelerStressLevel,
+} from "../convex/tripcastApi";
 import { tripClientFor, useTripMutation } from "../convex/useTrip";
 import { sessionScope, useOptionalTripContext } from "./TripContextProvider";
 import type { TripTarget } from "../features/trips/tripTypes";
@@ -24,6 +33,8 @@ interface LiveActivityPlugin {
   updateUploadActivity(options: { id: string; status: string; progress: number }): Promise<void>;
   endUploadActivity(options: { id: string }): Promise<void>;
 }
+
+type SavePrefill = PendingSave["data"]["prefill"];
 
 const LiveActivity = registerPlugin<LiveActivityPlugin>("LiveActivity");
 
@@ -91,7 +102,7 @@ interface BackgroundSaveContextType {
    * `trip` is the trip the form was opened on (the caller's captured target); the save is stamped with it and always
    * sent there. A caller that passes none gets the viewed trip at enqueue time (a Traveler with multi-trip on only).
    */
-  startSave: (data: PendingSave["data"], image?: StoryImageDraft, onComplete?: (id: string, prefill?: any) => void, trip?: TripTarget | null) => Promise<string>;
+  startSave: (data: PendingSave["data"], image?: StoryImageDraft, onComplete?: (id: string, prefill?: SavePrefill) => void, trip?: TripTarget | null) => Promise<string>;
   /**
    * Re-sends a queued save as it was made (its trip, time, linked expenses). `trip` is a trip the Traveler explicitly
    * chose for a save that has none and no Story yet (one that couldn't be placed); it is stamped before sending.
@@ -172,7 +183,7 @@ export function useBackgroundSave() {
 
 export function BackgroundSaveProvider({ children, token }: { children: React.ReactNode, token: string }) {
   const [saves, setSaves] = useState<PendingSave[]>([]);
-  const completionCallbacks = useRef<Record<string, (id: string, prefill?: any) => void>>({});
+  const completionCallbacks = useRef<Record<string, (id: string, prefill?: SavePrefill) => void>>({});
   const retryingIds = useRef<Set<string>>(new Set());
   const savesRef = useRef<PendingSave[]>([]);
   // Saves the device could not store: sent anyway, but a restart would lose them.
@@ -374,19 +385,19 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
             locationLabel: save.data.locationLabel,
             lat: save.data.lat,
             lon: save.data.lon,
-            source: save.data.source as any,
+            source: save.data.source as CheckpointSource,
             imageId,
             imageSize: save.data.imageSize,
             imageWidth,
             imageHeight,
             happenedAt: save.data.happenedAt,
-            moodValue: save.data.moodValue as any,
-            energyLevel: save.data.energyLevel as any,
-            stomachLevel: save.data.stomachLevel as any,
-            stressLevel: save.data.stressLevel as any,
-            schedulePressureLevel: save.data.schedulePressureLevel as any,
+            moodValue: save.data.moodValue as TravelerMoodValue,
+            energyLevel: save.data.energyLevel as TravelerEnergyLevel,
+            stomachLevel: save.data.stomachLevel as TravelerStomachLevel,
+            stressLevel: save.data.stressLevel as TravelerStressLevel,
+            schedulePressureLevel: save.data.schedulePressureLevel as TravelerSchedulePressureLevel,
             statusNote: save.data.statusNote,
-            awardBadgeType: save.data.awardBadgeType as any,
+            awardBadgeType: save.data.awardBadgeType as BadgeType | undefined,
             // One id per save, kept in the queue: a retry after a lost reply gets the Story back.
             clientRequestId: save.id,
             ...tripArg,
@@ -397,7 +408,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
           // awardBadgeType) that must not be spread into the mutation.
           checkpointId = await addCheckpoint({
             token,
-            source: save.data.source as any,
+            source: save.data.source as CheckpointSource,
             lat: save.data.lat,
             lon: save.data.lon,
             title: save.data.title,
@@ -409,16 +420,16 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
             imageWidth,
             imageHeight,
             happenedAt: save.data.happenedAt,
-            missionId: save.data.missionId as any,
-            moodValue: save.data.moodValue as any,
-            energyLevel: save.data.energyLevel as any,
-            stomachLevel: save.data.stomachLevel as any,
-            stressLevel: save.data.stressLevel as any,
-            schedulePressureLevel: save.data.schedulePressureLevel as any,
+            missionId: save.data.missionId,
+            moodValue: save.data.moodValue as TravelerMoodValue,
+            energyLevel: save.data.energyLevel as TravelerEnergyLevel,
+            stomachLevel: save.data.stomachLevel as TravelerStomachLevel,
+            stressLevel: save.data.stressLevel as TravelerStressLevel,
+            schedulePressureLevel: save.data.schedulePressureLevel as TravelerSchedulePressureLevel,
             statusNote: save.data.statusNote,
             clientRequestId: save.id,
             ...tripArg,
-          } as any);
+          });
         }
 
         if (imageId) {
@@ -442,7 +453,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
         for (const txId of save.data.stagedTransactionIds) {
           try {
             if (save.tripId) {
-              await updateTransaction({ token, transactionId: txId as any, linkedCheckpointId: checkpointId, tripId: save.tripId });
+              await updateTransaction({ token, transactionId: txId, linkedCheckpointId: checkpointId, tripId: save.tripId });
             } else {
               // Untagged save (disabled, or an older save whose Story already landed): send the update untagged, as
               // before multi-trip; the backend resolves an untagged edit to the row's own trip. The plain client, since
@@ -450,7 +461,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
               // trip-audit-ok: untagged save; the backend edits the row's own trip
               await replayImageClient.mutation(tripcastApi.travelFunds.travelerUpdateTransaction, {
                 token,
-                transactionId: txId as any,
+                transactionId: txId,
                 linkedCheckpointId: checkpointId,
               });
             }
@@ -583,7 +594,7 @@ export function BackgroundSaveProvider({ children, token }: { children: React.Re
     return () => window.removeEventListener("online", onOnline);
   }, [persist]);
 
-  const startSave = useCallback(async (data: PendingSave["data"], image?: StoryImageDraft, onComplete?: (id: string, prefill?: any) => void, trip?: TripTarget | null) => {
+  const startSave = useCallback(async (data: PendingSave["data"], image?: StoryImageDraft, onComplete?: (id: string, prefill?: SavePrefill) => void, trip?: TripTarget | null) => {
     const id = crypto.randomUUID();
     // Stamp the trip the form was opened on; a caller that passes none gets the viewed trip, read now and never later.
     const context = tripContextRef.current;
