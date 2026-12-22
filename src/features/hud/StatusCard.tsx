@@ -1,4 +1,3 @@
-import * as React from "react";
 import { Bot, ChevronRight, Info, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSheetPersonalities } from "../redesign/sheetPersonality";

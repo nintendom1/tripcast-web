@@ -1,4 +1,3 @@
-import * as React from "react";
 import { tripcastApi, type Role } from "@/convex/tripcastApi";
 import { useTripQuery } from "@/convex/useTrip";
 

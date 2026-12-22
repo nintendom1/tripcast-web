@@ -30,7 +30,7 @@ export type ViewingMode = "follow_current" | "private";
 export type ServerTripStatus = "loading" | "known" | "unavailable";
 
 /**
- * A trip an editor captured when it opened, so it keeps its target after a switch (shown by `TripTargetLabel`,
+ * A trip an editor captured when it opened, so it keeps its target after a switch (shown by `PrivateTripTargetLabel`,
  * named in save toasts and destructive confirmations).
  */
 export type TripTarget = {
@@ -88,7 +88,7 @@ export type TripContextValue = {
   returnToCurrent: () => void;
   /**
    * Server flag (`CurrentTrip.multiTripEnabled`), Traveler only. The Traveler's Trips button, pane, banner and
-   * `TripTargetLabel` render only when true. `false` in the stub and while loading. For a Follower it is always
+   * `PrivateTripTargetLabel` render only when true. `false` in the stub and while loading. For a Follower it is always
    * `false`: do not gate Follower UI on it; a Follower detects a switch by `followerTrip.tripId` changing.
    */
   multiTripEnabled: boolean;

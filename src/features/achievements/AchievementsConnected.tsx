@@ -4,7 +4,6 @@ import { Trophy } from "lucide-react";
 
 import { useAchievements } from "./useAchievements";
 import AchievementsSheet from "./AchievementsSheet";
-import type { ScoreSummary } from "../../convex/tripcastApi";
 import { useMusicSafe } from "../../providers/MusicProvider";
 import { useDebugLogger, type DebugLogger } from "../../debug/useDebugLogger";
 
@@ -17,14 +16,6 @@ type Props = {
 };
 
 type ToastState = { main: string; sub: string; points: number; count: number };
-
-const EMPTY_SCORE_SUMMARY: ScoreSummary = {
-  total: 0,
-  count: 0,
-  isDev: false,
-  unseenCount: 0,
-  recent: [],
-};
 
 /**
  * Self-contained achievements surface: a floating score button (with unread

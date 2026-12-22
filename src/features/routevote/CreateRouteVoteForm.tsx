@@ -55,7 +55,6 @@ const CLOSE_PRESETS = [
 
 const routeVoteInputClass =
   "rounded-md border border-[var(--line-soft)] bg-[var(--bg-card)] text-[var(--ink-1)] outline-none focus:border-[var(--flag)] focus:ring-1 focus:ring-[var(--flag)]";
-const routeVoteHintClass = "text-xs text-[var(--ink-3)]";
 const routeVoteErrorClass = "text-xs text-[var(--ink-danger)]";
 
 type CreateRouteVoteFormProps = {

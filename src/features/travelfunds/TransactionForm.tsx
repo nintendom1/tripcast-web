@@ -6,7 +6,6 @@ import type { TripTarget } from "../trips/tripTypes";
 
 import { tripcastApi } from "../../convex/tripcastApi";
 import type {
-  AddTransactionArgs,
   Transaction,
   TransactionCategory,
   TransactionVisibility,

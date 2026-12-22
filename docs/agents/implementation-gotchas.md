@@ -42,7 +42,7 @@ The `IntroSequence` manages its own visual dark/light state independently of the
 - Theme changes call `map.setStyle()`, which **wipes all custom sources/layers** — every custom layer (lines, breadcrumbs, GeoJSON overlays) must re-add itself after a swap or it's gone until refresh.
 - Re-add on `style.load` (fires after every `setStyle`; earliest point `addSource`/`addLayer` are safe). Don't gate on `map.isStyleLoaded()` — it stays `false` until tiles load (≈ the `idle` event, ~0.7s later), yet adds only need the parsed style spec. Don't rely on `map.once("load")` either: it fires once per map lifetime, never after `setStyle`.
 - Canonical pattern (`src/features/map/useTripPath.ts`): add on `style.load`/`load` ungated; keep `styledata`/`idle` as `isStyleLoaded()`-gated backstops; guard each add with `!map.getSource(id)` to stay idempotent and quiet during pan/zoom.
-- GL paint properties **can't use CSS variables** — read `useTheme()` and pass hex values. DOM markers (`maplibregl.Marker`, `pinStyles.ts`) survive `setStyle` and *can* use CSS vars, so they theme by a different mechanism than GL layers.
+- GL paint properties **can't use CSS variables** — read `useTheme()` and pass hex values. DOM markers (`maplibregl.Marker`) survive `setStyle` and *can* use CSS vars, so they theme by a different mechanism than GL layers.
 
 ## Replay And Live Trail
 

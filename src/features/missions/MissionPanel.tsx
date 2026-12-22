@@ -486,8 +486,6 @@ function TravelerListView({
       : rawMissions,
     [rawMissions, preview.cutoffAt],
   );
-  const log = useDebugLogger("MissionPanel", "src/features/missions/MissionPanel.tsx");
-
   function clearHighlightTimers() {
     for (const timer of highlightTimersRef.current) {
       clearTimeout(timer);

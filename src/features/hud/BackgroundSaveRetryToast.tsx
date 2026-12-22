@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { isUnplacedSave, useBackgroundSave, type BackgroundSaveNotice } from "../../providers/BackgroundSaveProvider";
 import { useOptionalTripContext } from "../../providers/TripContextProvider";

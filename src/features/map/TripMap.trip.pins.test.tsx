@@ -25,7 +25,6 @@ import {
   argsOf,
   pathCalls,
   lastPath,
-  ids,
   installTripHooks,
 } from "./tripMapTestHarness";
 

@@ -25,7 +25,7 @@ export function usePrivateTripTitle(target: TripTarget | null): string | null {
   return differs ? target.title : null;
 }
 
-/** Names `target` unless it is the shared current trip (`TripTargetLabel` renders this); needs no provider. */
+/** Names `target` unless it is the shared current trip; needs no provider. */
 export function PrivateTripTargetLabel({ target, className }: { target: TripTarget | null; className?: string }) {
   const title = usePrivateTripTitle(target);
   if (title === null) return null;

@@ -1,4 +1,3 @@
-import React from "react";
 import { motion } from "framer-motion";
 import { useBackgroundSave } from "../../providers/BackgroundSaveProvider";
 import { useOptionalTripContext } from "../../providers/TripContextProvider";

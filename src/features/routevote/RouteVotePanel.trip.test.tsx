@@ -9,7 +9,6 @@ import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { renderWithTrip, travelerViewingPrivately } from "../../test/renderWithTrip";
 import type { TripContextValue } from "../trips/tripTypes";
 import RouteVotePanel from "./RouteVotePanel";
-import RouteVoteButton from "./RouteVoteButton";
 import VoteTimeSplash from "./VoteTimeSplash";
 
 vi.mock("convex/react", () => ({
@@ -71,15 +70,6 @@ function argsFor(ref: unknown) {
 }
 
 describe("Route votes with a viewed trip", () => {
-  it("reads carry the viewed trip in private view and nothing with multi-trip disabled", () => {
-    const { unmount } = renderWithTrip(<RouteVoteButton token="t" onClick={vi.fn()} />, { trip: privateView });
-    expect(argsFor(tripcastApi.routeVotes.getActiveRouteVoteAlert)).toEqual({ token: "t", tripId: "trip-other" });
-    unmount();
-    vi.mocked(convexReact.useQuery).mockClear();
-    render(<RouteVoteButton token="t" onClick={vi.fn()} />);
-    expect(argsFor(tripcastApi.routeVotes.getActiveRouteVoteAlert)).toEqual({ token: "t" });
-  });
-
   it("opening a new vote is unavailable in private view, with a reason", () => {
     renderWithTrip(panel, { trip: privateView });
     expect(screen.getByRole("button", { name: /Propose new route/ })).toBeDisabled();

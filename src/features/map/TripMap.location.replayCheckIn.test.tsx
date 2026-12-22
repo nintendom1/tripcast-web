@@ -40,7 +40,6 @@ vi.mock("maplibre-gl", async () => (await import("./tripMapTestHarness")).locati
 vi.mock("./AddCheckpointSheet", async () => (await import("./tripMapTestHarness")).locationCheckpointSheetModule);
 vi.mock("./RouteVoteMapOverlay", () => ({ default: () => null }));
 vi.mock("./MissionMarkers", () => ({ default: () => null }));
-vi.mock("../routevote/RouteVoteButton", async () => (await import("./tripMapTestHarness")).locationRouteVoteButtonModule);
 vi.mock("../routevote/RouteVotePanel", async () => (await import("./tripMapTestHarness")).locationRouteVotePanelModule);
 vi.mock("../journal/JournalSheet", () => ({ default: () => <div data-testid="journal-sheet" /> }));
 vi.mock("../travelfunds/TravelFundsSheet", () => ({ default: () => <div data-testid="funds-sheet" /> }));

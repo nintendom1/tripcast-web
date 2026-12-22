@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { GameToast } from "./GameToast";
 import { Sheet, SheetBody, SheetContent, SheetTitle } from "./sheet";
 import { FilterButton } from "./FilterButton";
 import { SwipeRow } from "./SwipeRow";
@@ -30,9 +29,6 @@ export const Chrome: StoryObj = {
   render: () => (
     <>
       <TopBar role="traveler" onOpenOptions={() => {}} />
-      <div className="absolute left-[var(--safe-left)] top-24">
-        <GameToast title="Badge earned!" subtitle="+10 pts" />
-      </div>
       <div className="absolute right-3 top-40 w-[calc(100%-1.5rem)]">
         <SwipeRow id="r" openId="r" onOpenChange={() => {}}>
           <div className="bg-white p-3">Row</div>

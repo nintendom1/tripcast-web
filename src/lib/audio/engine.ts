@@ -77,10 +77,6 @@ function browserWindow(): BrowserWindowWithAudio | null {
   return window as BrowserWindowWithAudio;
 }
 
-function midiToFrequency(midi: number) {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
 /**
  * Soundtrack transition: old patch fades out over this duration, then the new
  * patch starts. Tweak here to retune the fade-out / start feel.
@@ -100,7 +96,6 @@ class TripcastAudioEngine implements AudioEngine {
   private master: GainNode | null = null;
   private reverb: GainNode | null = null;
   private patchBus: GainNode | null = null;
-  private scheduler: ReturnType<typeof setTimeout> | null = null;
   private pendingResolutionTimer: ReturnType<typeof setTimeout> | null = null;
   private patchCursor = 0;
   private scenario: AudioScenario = "default-day";
@@ -405,7 +400,7 @@ class TripcastAudioEngine implements AudioEngine {
     // cursor near current time so resumption schedules a fresh start.
     if (this.silenced) {
       this.patchCursor = this.ctx.currentTime + 0.05;
-      this.scheduler = setTimeout(() => this.scheduleLoop(), 100);
+      setTimeout(() => this.scheduleLoop(), 100);
       return;
     }
     const patch = PATCHES[this.currentResolution];
@@ -418,7 +413,7 @@ class TripcastAudioEngine implements AudioEngine {
         }
       }
     }
-    this.scheduler = setTimeout(() => this.scheduleLoop(), 100);
+    setTimeout(() => this.scheduleLoop(), 100);
   }
 
   private connectWithReverb(env: GainNode, sendGain: number) {
