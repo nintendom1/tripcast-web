@@ -442,6 +442,14 @@ export async function startReplay(sourceName = "Start from beginning") {
   return screen.findByRole("group", { name: "Trip Replay" });
 }
 
+// Replay keeps advancing on real timers, so a loaded machine can be past the first pin before the next line runs.
+// Scrubbing pauses on an exact pin. Two changes, because a range input fires none when its value already matches.
+export function pauseReplayAtStart() {
+  const timeline = screen.getByRole("slider", { name: "Replay timeline" });
+  fireEvent.change(timeline, { target: { value: "1" } });
+  fireEvent.change(timeline, { target: { value: "0" } });
+}
+
 export function makeMysteryMission(overrides: Partial<MysteryMissionFeedItem> = {}): MysteryMissionFeedItem {
   return {
     kind: "mystery_mission",
