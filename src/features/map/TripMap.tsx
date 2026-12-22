@@ -233,8 +233,6 @@ import {
   type StoryNavigationDirection,
 } from "./tripMapTypes";
 
-export { advanceReplayIndex, replayBeatMs, replayPinStep } from "./replayTiming";
-
 const ReplaySpeedSheet = React.lazy(() => import("./ReplaySpeedSheet"));
 const ReplayDateRangeSheet = React.lazy(() => import("./ReplayDateRangeSheet"));
 const ReplayStartSheet = React.lazy(() => import("./ReplayStartSheet"));

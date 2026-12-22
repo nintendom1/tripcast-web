@@ -183,7 +183,9 @@ export function useReplayCamera({
       easing,
       padding: geometry.padding,
     });
-  // The refs arrive as arguments here, but never change identity.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [log, finaleReplayActive, replayActive, replayPins, replayPlayheadIndex, replaySource, token, effectiveReplaySpeed, tripCacheKey]);
+    // The refs on the last line never change identity, so they never re-run this.
+  }, [
+    log, finaleReplayActive, replayActive, replayPins, replayPlayheadIndex, replaySource, token, effectiveReplaySpeed, tripCacheKey,
+    snappedReplayEventRef, mapRef, mapServiceUnavailableRef, cardsWrapperRef, pendingFocusRef, focusAdjustArmRef,
+  ]);
 }

@@ -15,6 +15,7 @@ import {
   locationConvexReact,
   makeJournalEvent,
   mapEaseTo,
+  mapFitBounds,
   mockReplayQueries,
   render,
   setupQueries,
@@ -150,6 +151,25 @@ describe("TripMap Replay playback", () => {
     await tick(BEAT_MS);
     expect(visited().slice(-2)).toEqual([50, 51]);
     expect(pageRequests()).toHaveLength(2);
+  });
+
+  it("fits the whole route at the end, waits five seconds and starts over", async () => {
+    mockReplayQueries({ breadcrumbs: crumbs(4) });
+    render(<TripMap token={TOKEN} role="traveler" />);
+    await startFromBeginning();
+    mapFitBounds.mockClear();
+
+    for (let beat = 0; beat < 4; beat += 1) await tick(BEAT_MS);
+    expect(visited()).toEqual([0, 1, 2, 3]);
+    expect(mapFitBounds).toHaveBeenCalledTimes(1);
+    const [bounds, options] = mapFitBounds.mock.calls[0];
+    expect(bounds).toEqual([[-3, 10], [-0, 10]]);
+    expect(options).toMatchObject({ maxZoom: 14, padding: expect.objectContaining({ bottom: expect.any(Number) }) });
+
+    await tick(4_900);
+    expect(visited()).toHaveLength(4);
+    await tick(100);
+    expect(visited()).toEqual([0, 1, 2, 3, 0]);
   });
 
   it("plays the finale at half speed and leaves the chosen speed alone", async () => {
