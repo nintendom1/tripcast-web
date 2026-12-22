@@ -1,0 +1,19 @@
+#!/bin/sh
+# git gives the pushed refs on stdin: <local ref> <local sha> <remote ref> <remote sha>
+set -e
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks is not installed, so the push is blocked. Install it: brew install gitleaks" >&2
+  exit 1
+fi
+refs="$(cat)"
+printf '%s\n' "$refs" | node scripts/privacy-check.mjs push
+# `gitleaks git` reads file changes only, so messages and identities go through stdin.
+messages="$(printf '%s\n' "$refs" | while read -r _ sha _; do
+  [ -n "$(printf %s "$sha" | tr -d 0)" ] || continue # empty line or deletion
+  if [ "$(git cat-file -t "$sha")" = tag ]; then git cat-file tag "$sha" || exit 1; fi
+  git log --no-show-signature --format='%an <%ae>%n%cn <%ce>%n%B' "$sha" --not --remotes -- || exit 1
+done)"
+printf '%s\n' "$messages" | gitleaks stdin --no-banner --redact --config .gitleaks.toml
+gitleaks git --config .gitleaks.toml --redact . </dev/null

@@ -1,2 +1,7 @@
 #!/bin/sh
-exec node "$(git rev-parse --show-toplevel)/scripts/private-links.mjs" commit-msg "$1"
+# An early check; pre-push reads the messages git really stored.
+set -e
+root="$(git rev-parse --show-toplevel)"
+node "$root/scripts/private-links.mjs" commit-msg "$1"
+node "$root/scripts/privacy-check.mjs" message "$1"
+sed '/^. -* >8 -*$/,$d' "$1" | gitleaks stdin --no-banner --redact --config "$root/.gitleaks.toml"
