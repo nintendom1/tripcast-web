@@ -17,16 +17,21 @@ const SHORT_TERM = 5; // alphabetic terms up to this length match whole words on
 const EMAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
 const ASSET_NAME = /@[1-4]x[\w~.-]*\.(?:png|jpe?g|webp|gif|svg|pdf|heic)$/i;
 const HOME_PATHS = [
-  /(?<![A-Za-z0-9_.-])\/(?:Users|home)\/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu,
+  /(?<![A-Za-z0-9_.-])\/Users\/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu,
+  /(?<![A-Za-z0-9_."'`-])\/home\/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu,
+  // After a quote only with something below it: `"/home/feed"` is a web route.
+  /(?<=["'`])\/home\/([\p{L}\p{N}_][\p{L}\p{N}_.-]*)\/[\p{L}\p{N}_.~-]/gu,
   /(?<![A-Za-z])[A-Za-z]:\\{1,2}[Uu]sers\\{1,2}([\p{L}\p{N}_][\p{L}\p{N}_.-]*)/gu,
 ];
 const PLACEHOLDER_USERS = new Set(["runner", "you", "username", "shared"]);
 const DEVICE_ID = /(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{16}(?![0-9a-f-])/i;
-const PHONE = /(?<![\w+])\+\d(?:[ .()-]{0,2}\d){7,14}(?!\d)/;
+// Not a sum (`now()+86400000`), nor a coordinate pair (`+47.60-122.33/`).
+const PHONE = /(?<![\w+)\]])\+(?!\d{1,3}\.\d+[+-]\d{1,3}\.\d)\d(?:[ .()-]{0,2}\d){7,14}(?!\d)/;
 
 const allowedEmail = (address) => {
   const domain = address.slice(address.indexOf("@") + 1).toLowerCase();
-  return /noreply/i.test(address) || /(?:^|\.)example\.[a-z]+$/.test(domain) || domain.endsWith(".example") || ASSET_NAME.test(address);
+  // `npm:pkg@1.0.0-rc.next` is a version, not a domain.
+  return /noreply/i.test(address) || /^\d+\.\d+\.\d/.test(domain) || /(?:^|\.)example\.[a-z]+$/.test(domain) || domain.endsWith(".example") || ASSET_NAME.test(address);
 };
 
 const GENERIC = [

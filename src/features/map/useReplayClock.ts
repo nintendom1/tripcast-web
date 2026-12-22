@@ -94,9 +94,12 @@ export function useReplayClock({
       });
     }, beatMs);
     return () => window.clearTimeout(timeout);
-  // Refs and state setters arrive as arguments here, but never change identity.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replayActive, replayPlayheadIndex, replayEndIndex, replayPins, replaySessionState.hasMore, effectiveReplaySpeed, replayPaused, log]);
+    // The refs and setters on the last two lines never change identity, so they never re-run this.
+  }, [
+    replayActive, replayPlayheadIndex, replayEndIndex, replayPins, replaySessionState.hasMore, effectiveReplaySpeed, replayPaused, log,
+    replayIntendedToPlayRef, replayBufferStartedAtRef, snappedReplayEventRef,
+    setReplayBuffering, setReplayPaused, setReplayPlayheadIndex,
+  ]);
 
   const requestReplayMore = useCallback(async (reason: "low-buffer" | "loaded-edge" | "next" | "retry") => {
     const session = replaySessionRef.current;
@@ -151,9 +154,12 @@ export function useReplayClock({
       replayIntendedToPlayRef.current = false;
       setReplayPaused(false);
     }
-  // Refs and state setters arrive as arguments here, but never change identity.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveReplaySpeed, log, replayPlayheadIndex]);
+    // The refs and setters on the last two lines never change identity.
+  }, [
+    effectiveReplaySpeed, log, replayPlayheadIndex,
+    replaySessionRef, replayBufferStartedAtRef, replayIntendedToPlayRef,
+    setReplaySessionState, setReplayBuffering, setReplayPaused,
+  ]);
 
   useEffect(() => {
     if (!replayActive || replayPlayheadIndex === null || !replaySessionState.hasMore || replaySessionState.loading) return;

@@ -125,6 +125,9 @@ const CLEAN = [
   "https://site.test/home/page and src/home/index",
   "nintendom1 opened it; Qixotic words are fine",
   "uuid 123e4567-e89b-12d3-a456-426614174000, offset +0000, 1+12345678",
+  'navigate("/home/feed"); go(`/home/feed`)',
+  "Date.now()+86400000, times[0]+86400000, +47.6062-122.3321/",
+  "npm:pkg@1.0.0-rc.next",
 ].join("\n");
 
 const expectBlocked = (result, output) => {
@@ -141,6 +144,14 @@ describe("rules", () => {
   it("flags Windows and Linux home paths", () => {
     expect(findRules(["C:", "Users", "janedoe"].join("\\"), [])).toEqual(["home-path"]);
     expect(findRules(["file://", "home", "janedoe"].join("/"), [])).toEqual(["home-path"]);
+  });
+
+  it("still flags what only resembles a route, a sum or a version", () => {
+    expect(findRules(`"${["", "home", "janedoe", "notes"].join("/")}"`, [])).toEqual(["home-path"]);
+    expect(findRules(`cd ${["", "home", "janedoe"].join("/")}`, [])).toEqual(["home-path"]);
+    expect(findRules(`tel:${PHONE.replaceAll(" ", "")}`, [])).toEqual(["phone"]);
+    expect(findRules(`(${PHONE.replaceAll(" ", ".")})`, [])).toEqual(["phone"]);
+    expect(findRules(["jane", "1.mail.test"].join("@"), [])).toEqual(["email"]);
   });
 
   it("allows placeholders and public values", () => {

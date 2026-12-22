@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replayBeatMs, replayPinStep, advanceReplayIndex } from "./TripMap";
+import { replayBeatMs, replayPinStep, advanceReplayIndex } from "./replayTiming";
 
 describe("replayBeatMs", () => {
   it("scales breadcrumb beats with speed down to a 60ms floor", () => {
