@@ -114,7 +114,10 @@ async function openPane() {
   const user = userEvent.setup();
   const logo = screen.getByRole("button", { name: /^TripCast: Trips/ });
   await user.click(logo);
-  await screen.findByRole("dialog", { name: "Trips" });
+  const pane = await screen.findByRole("dialog", { name: "Trips" });
+  // The pane takes its initial focus a moment after it appears. Wait for that, so a test that moves focus or
+  // clicks next cannot be overtaken by it (it did under load).
+  await waitFor(() => expect(pane).toHaveFocus());
   return { user, logo };
 }
 
@@ -171,7 +174,7 @@ describe("TripSwitcherSheet: shell", () => {
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(logo).toHaveFocus();
+    await waitFor(() => expect(logo).toHaveFocus());
   });
 
   it("closes with the close button and returns focus to the logo", async () => {
@@ -179,7 +182,7 @@ describe("TripSwitcherSheet: shell", () => {
     const { user, logo } = await openPane();
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(logo).toHaveFocus();
+    await waitFor(() => expect(logo).toHaveFocus());
   });
 
   it("slides up from the bottom beside the map, clear of the Dock and the home indicator", async () => {
@@ -575,12 +578,13 @@ describe("TripSwitcherSheet: dialogs over the pane", () => {
     const { user } = await openPane();
     await user.click(screen.getByRole("button", { name: "Create trip" }));
     const form = await screen.findByRole("dialog", { name: "Create trip" });
-    expect(form).toHaveFocus();
+    // Focus moves into the form a moment after it appears, and back to the button a moment after it closes.
+    await waitFor(() => expect(form).toHaveFocus());
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create trip" })).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "Trips" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create trip" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create trip" })).toHaveFocus());
   });
 
   it("a tap on the form's backdrop closes the form only", async () => {
@@ -621,7 +625,8 @@ describe("TripSwitcherSheet: dialogs over the pane", () => {
       </ThemeProvider>,
     );
     const user = userEvent.setup();
-    await screen.findByRole("dialog", { name: "Trips" });
+    const pane = await screen.findByRole("dialog", { name: "Trips" });
+    await waitFor(() => expect(pane).toHaveFocus());
     const retry = screen.getByRole("button", { name: "Retry" });
 
     await user.click(retry);
