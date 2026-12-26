@@ -461,6 +461,36 @@ html[data-native-dock="true"] {
   --map-utility-bottom: calc(var(--safe-bottom) + 0.75rem);
 }
 
+/* iPhone Duo unfolded portrait: the brand row and ticker move into the 82 pt status band, left of the clock
+   cluster (displayLayout.ts sets the attribute and --native-topbar-*). The media query drops the mode the moment
+   the window rotates or narrows, before the native report settles. Book pose keeps the normal header. */
+@media (orientation: portrait) and (min-width: 660px) {
+  html[data-topbar-inline="true"]:not([data-pose="book"]) {
+    --topbar-height: 0px;
+
+    [data-header-stack] {
+      position: relative;
+    }
+    [data-topbar] {
+      height: var(--safe-top);
+      padding-top: 0;
+    }
+    /* Row at y 22-58. The frame is centred and at most 560px wide, so its own margin counts toward the right inset. */
+    [data-topbar-row] {
+      padding-top: 22px;
+      padding-left: max(1rem, var(--safe-left), var(--native-topbar-left, 0px));
+      padding-right: max(1rem, var(--safe-right), var(--native-topbar-right, 0px) - max(0px, (100vw - 560px) / 2));
+    }
+    [data-trip-ticker] {
+      position: absolute;
+      top: calc(var(--safe-top) - 22px);
+      left: var(--native-topbar-left, 0px);
+      right: var(--native-topbar-right, 0px);
+      z-index: 3;
+    }
+  }
+}
+
 /* MapLibre control corners (zoom/compass top-right) stay out of the Duo side strip and the native Dock column. */
 .maplibregl-ctrl-top-right,
 .maplibregl-ctrl-bottom-right {

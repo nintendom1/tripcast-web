@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Sheet, SheetBody, SheetContent, SheetTitle } from "./sheet";
 import { FilterButton } from "./FilterButton";
@@ -5,6 +6,8 @@ import { SwipeRow } from "./SwipeRow";
 import { TopBar } from "../../features/hud/TopBar";
 import { TripContextTestProvider } from "../../providers/TripContextProvider";
 import { TripReplayHud } from "../../features/map/TripReplayHud";
+import { TripTicker } from "../../features/hud/TripTicker";
+import { PrivateTripBanner } from "../../features/trips/PrivateTripBanner";
 
 /** Duo layout checks: render at the duo* viewports; uneven safe areas simulate the side strip. */
 const meta = {
@@ -80,3 +83,61 @@ export const ReplayHud: StoryObj = {
     />
   ),
 };
+
+/** What useDisplayLayout publishes on the unfolded Duo in portrait, plus the header wrapper from App. */
+function InlineHeader({ ticker, privateBanner }: { ticker?: boolean; privateBanner?: boolean }) {
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.topbarInline = "true";
+    root.style.setProperty("--native-safe-top", "82px");
+    root.style.setProperty("--native-topbar-left", "16px");
+    root.style.setProperty("--native-topbar-right", "144px");
+    return () => {
+      delete root.dataset.topbarInline;
+      for (const name of ["--native-safe-top", "--native-topbar-left", "--native-topbar-right"]) {
+        root.style.removeProperty(name);
+      }
+    };
+  }, []);
+
+  const header = (
+    <div className="flex h-dvh flex-col" style={{ "--safe-top": "82px" } as React.CSSProperties}>
+      <div data-header-stack="">
+        <TopBar role="traveler" onOpenOptions={() => {}} />
+        {privateBanner ? <PrivateTripBanner className="tripcast-frame mx-4 mt-2" /> : null}
+        <TripTicker
+          message={ticker ? { id: "t", kind: "tip", text: "Refill your water bottle before the next leg of the walk." } : null}
+          isPriority
+        />
+      </div>
+      <div className="relative flex-1 bg-slate-300">
+        {/* Stand-in for the status cluster (x 549-642, y 26-67). */}
+        <div className="fixed left-[549px] top-[26px] h-[41px] w-[93px] rounded-full bg-black/40" />
+      </div>
+    </div>
+  );
+
+  if (!privateBanner) return header;
+  return (
+    <TripContextTestProvider
+      value={{
+        role: "traveler",
+        multiTripEnabled: true,
+        viewingMode: "private",
+        viewingTrip: { title: "Autumn in the Japanese Alps with the whole extended family" } as never,
+        currentTrip: { title: "A very long shared trip title that wraps onto another line" } as never,
+      }}
+    >
+      {header}
+    </TripContextTestProvider>
+  );
+}
+
+const inlineStory = (args: React.ComponentProps<typeof InlineHeader>): StoryObj => ({
+  globals: { viewport: { value: "duoInnerTall" } },
+  render: () => <InlineHeader {...args} />,
+});
+
+export const InlineHeaderWithTicker: StoryObj = inlineStory({ ticker: true });
+export const InlineHeaderWithoutTicker: StoryObj = inlineStory({});
+export const InlineHeaderPrivateTrip: StoryObj = inlineStory({ ticker: true, privateBanner: true });

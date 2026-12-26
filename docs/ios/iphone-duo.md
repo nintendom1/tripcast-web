@@ -14,8 +14,8 @@ from the user agent. Sizes are points (CSS px).
 Poses: closed, flat, book, laptop (book/laptop carry a fold rectangle).
 
 **How the layout reaches the web app.** `ios/App/App/DisplayLayoutPlugin.swift` publishes
-`split`, `pose`, `hingeStatus`, `hingeAngle` (degrees), `foldRect`, `verticalBarEdge` and
-`safeInsets`; `src/features/display/displayLayout.ts` turns them into CSS variables
+`split`, `pose`, `hingeStatus`, `hingeAngle` (degrees), `foldRect`, `verticalBarEdge`,
+`safeInsets` and `topBarInsets`; `src/features/display/displayLayout.ts` turns them into CSS variables
 `--native-safe-{top,right,bottom,left}` and `--fold-{left,top,width,height}`, and `data-pose`,
 `data-split` (and `data-vbar-edge`) on `<html>`. Lay out from those, never from `hingeAngle`, which
 drifts. The plugin logs to os_log subsystem `com.tripcast.app.layout`.
@@ -38,6 +38,17 @@ hinge reports a status; a partial hinge without a fold rect is mapped to book/la
 **Split View foreground rule.** "Foreground" means any scene that is not in the background, so a
 visible but unfocused Split View pane still counts: native location data, the trail snapshot and
 arrival events keep reaching the web app. Native recording and upload were never affected.
+
+### Inline header (unfolded portrait)
+
+The 82 pt top inset holds only the clock cluster at the right, so the brand row (y 22-58) and the ticker (y 60-82)
+move into it and the header is 82 pt instead of 148. `topBarInsets` is UIKit's 44 pt top-bar region
+(`UIView.LayoutRegion.bar(onEdge:extent:)`); in the simulator it reads left 16, right 144, top 26.
+`<html data-topbar-inline="true">` and `--native-topbar-left/right` are set only when not
+`split`, `safeInsets.top` is at least 82 and `topBarInsets.top` is below it. The CSS also requires a portrait window
+at least 660 px wide (the inner screen is 669) and a pose other than book. An older native build sends no `topBarInsets` and nothing changes.
+Native reports lag a fold or rotation by about 1 s, so the last settled insets are kept in localStorage with their window
+size and applied at launch and on resize when the size matches exactly; the next report confirms or corrects them.
 
 ### Dock and sheets
 

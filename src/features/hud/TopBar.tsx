@@ -67,6 +67,7 @@ export function TopBar({ role, onOpenOptions, tripPane, onRequestEndCurrentTrip,
 
   return (
     <header
+      data-topbar=""
       className={cn(
         // pt inset lets the paper bg fill the iOS status-bar/notch area while
         // the brand row sits below it. Collapses to 0 on web/desktop.
@@ -74,7 +75,7 @@ export function TopBar({ role, onOpenOptions, tripPane, onRequestEndCurrentTrip,
         className,
       )}
     >
-      <div className="tripcast-frame flex items-center justify-between pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))] pt-2 pb-0">
+      <div data-topbar-row="" className="tripcast-frame flex items-center justify-between pl-[max(1rem,var(--safe-left))] pr-[max(1rem,var(--safe-right))] pt-2 pb-0">
       {isTraveler ? (
         <TripsPaneToggle
           logoClassName={LOGO_CLASS}
