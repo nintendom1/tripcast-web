@@ -33,8 +33,8 @@ export function followerDotStatus(hasLocation: boolean): TravelerDotStatus {
 export const RIPPLE_MIN_INTERVAL_MS = 3000;
 
 /**
- * Counts ripples. `signal` is a value that only advances on a new confirmation (a native confirmed counter, or a
- * Follower's freshUntil). Everything that arrives between two renders makes one ripple, and at most one plays per
+ * Counts ripples. `signal` is a value that changes on a new confirmation (a native confirmed counter, or a Follower's
+ * freshUntil). Any change counts, not only a rise: freshUntil drops from 12 h to 2 min when a parked Traveler moves. Everything that arrives between two renders makes one ripple, and at most one plays per
  * RIPPLE_MIN_INTERVAL_MS. The first value seen (already present at mount, or first load) never ripples, and neither
  * does an advance while `active` is false; that advance is still consumed so it cannot ripple later.
  */
@@ -47,7 +47,7 @@ export function useRippleCount(signal: number | null | undefined, active: boolea
     if (signal === null || signal === undefined) return;
     const seen = seenRef.current;
     seenRef.current = signal;
-    if (seen === null || signal <= seen || !active) return;
+    if (seen === null || signal === seen || !active) return;
     const now = Date.now();
     if (now - lastRippleAtRef.current < RIPPLE_MIN_INTERVAL_MS) return;
     lastRippleAtRef.current = now;

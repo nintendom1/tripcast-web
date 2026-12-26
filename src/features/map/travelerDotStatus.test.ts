@@ -85,6 +85,12 @@ describe("useRippleCount", () => {
     expect(result.current).toBe(0);
   });
 
+  it("ripples when a parked Traveler moves again, though freshUntil drops from 12 h to 2 min", () => {
+    const { result, rerender } = setup(43_300_000, false);
+    rerender({ signal: 220_000, active: true });
+    expect(result.current).toBe(1);
+  });
+
   it("does not ripple while inactive, and does not replay the missed advance", () => {
     const { result, rerender } = setup(0, false);
     rerender({ signal: 1, active: false });

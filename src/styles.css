@@ -367,8 +367,9 @@ textarea {
   pointer-events: none;
 }
 
-.traveler-location-ring {
-  background: rgba(16, 42, 67, 0.35);
+/* The halo means Live is on, so there is none while it is off. */
+.traveler-location-marker[data-status="off"] .traveler-location-ring {
+  display: none;
 }
 
 .traveler-location-dot {
