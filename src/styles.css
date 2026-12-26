@@ -359,16 +359,17 @@ textarea {
   50% { opacity: 0.4; }
 }
 
-.traveler-location-ring {
+.traveler-location-ring,
+.traveler-location-ripple {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: rgba(16, 42, 67, 0.35);
+  pointer-events: none;
 }
 
-.traveler-location-marker--pulsing .traveler-location-ring {
-  background: var(--gps-pulse);
-  animation: traveler-location-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+/* The halo means Live is on, so there is none while it is off. */
+.traveler-location-marker[data-status="off"] .traveler-location-ring {
+  display: none;
 }
 
 .traveler-location-dot {
@@ -378,6 +379,50 @@ textarea {
   background: #102a43;
   border: 2px solid white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Live on: the dot, halo and ripple use the LIVE button color. */
+.traveler-location-marker[data-status="starting"] .traveler-location-dot,
+.traveler-location-marker[data-status="live"] .traveler-location-dot,
+.traveler-location-ripple {
+  background: var(--flag);
+}
+
+.traveler-location-marker[data-status="starting"] .traveler-location-ring {
+  background: var(--flag);
+  opacity: 0.2;
+}
+
+.traveler-location-marker[data-status="live"] .traveler-location-ring {
+  background: var(--flag);
+  opacity: 0.35;
+}
+
+/* Upload trouble: gray dot, dashed amber ring, no motion. */
+.traveler-location-marker[data-status="trouble"] .traveler-location-dot {
+  background: #6b7280;
+}
+
+.traveler-location-marker[data-status="trouble"] .traveler-location-ring {
+  background: transparent;
+  inset: -1px;
+  border: 2px dashed #d99432;
+}
+
+/* One ripple per confirmed position; plays once and the element removes itself. */
+.traveler-location-ripple {
+  animation: traveler-location-ping 1.5s cubic-bezier(0, 0, 0.2, 1) 1 both;
+}
+
+/* calm.css pauses every animation, which would freeze a ripple mid-way, so hide it. */
+html[data-calm="true"] .traveler-location-ripple {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traveler-location-ripple {
+    display: none;
+  }
 }
 
 @keyframes traveler-location-ping {
@@ -766,7 +811,6 @@ html[data-native-dock="true"] {
   --meadow-royal: #7a9cdc;
   --meadow-forest: #6dba4a;
   --meadow-ruby: #f06f7e;
-  --gps-pulse: #7a9cdc;
   --meadow-radius: 14px;
   --meadow-radius-lg: 26px;
   --meadow-font-display: "Fredoka", "M PLUS Rounded 1c", system-ui, sans-serif;
@@ -851,7 +895,6 @@ html[data-native-dock="true"] {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  --gps-pulse: #ffb84a;
 }
 
 @layer base {

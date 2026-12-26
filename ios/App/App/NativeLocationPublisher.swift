@@ -1302,7 +1302,8 @@ final class NativeLocationPublisher {
                 }
                 var ackDetails: JSObject = [
                     "acknowledgementLatencyMs": Int(acknowledgementLatencyMs.rounded()),
-                    "remainingQueueDepth": self.samples.count
+                    "remainingQueueDepth": self.samples.count,
+                    "currentLocationConfirmed": confirmed
                 ]
                 if !outcome.historical.isEmpty { ackDetails["historicalCount"] = outcome.historical.count }
                 if !outcome.unrecorded.isEmpty { ackDetails["unrecordedCount"] = outcome.unrecorded.count }

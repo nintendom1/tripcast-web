@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import TripMap from "./TripMap";
+import { getNativePublishingState, resetNativePublishingState, setNativePublishingState } from "../../native/nativePublishingState";
 import {
   state,
   mapEaseTo,
@@ -44,8 +45,10 @@ vi.mock("../travelfunds/TravelFundsSheet", () => ({ default: () => <div data-tes
 
 installLocationHooks();
 
+const getConfirmed = () => getNativePublishingState().confirmedCount;
+
 describe("TripMap location marker", () => {
-  it("pulses the follower marker when traveler location is actively shared", async () => {
+  it("shows the follower marker as live when traveler location is actively shared", async () => {
     setupQueries({
       travelerLocation: { lat: 47.61, lon: -122.33, isSharing: true },
     });
@@ -53,7 +56,7 @@ describe("TripMap location marker", () => {
     render(<TripMap token="test-token" role="follower" />);
 
     await waitFor(() => {
-      expect(getTravelerMarker()).toHaveClass("traveler-location-marker--pulsing");
+      expect(getTravelerMarker()?.dataset.status).toBe("live");
     });
   });
 
@@ -113,13 +116,13 @@ describe("TripMap location marker", () => {
     await waitFor(() => {
       expect(getTravelerMarker()).toBeDefined();
     });
-    // Dot is present but NOT pulsing yet because Live is off by default
-    expect(getTravelerMarker()).not.toHaveClass("traveler-location-marker--pulsing");
+    // Dot is present but status is off because Live is off by default
+    expect(getTravelerMarker()?.dataset.status).toBe("off");
 
     fireEvent.click(screen.getByRole("button", { name: /sharing live location/i }));
 
     await waitFor(() => {
-      expect(getTravelerMarker()).toHaveClass("traveler-location-marker--pulsing");
+      expect(["starting", "live"]).toContain(getTravelerMarker()?.dataset.status);
     });
     expect(updateTravelerLocation).toHaveBeenCalledWith({
       token: "test-token",
@@ -128,6 +131,25 @@ describe("TripMap location marker", () => {
       accuracy: 9,
       clientSampleId: expect.any(String),
     });
+  });
+
+  it("turns the Traveler dot to trouble and plays no ripple for a confirmation then", async () => {
+    geolocationWatchPosition.mockImplementation((onSuccess) => {
+      onSuccess({ coords: { latitude: 47.62, longitude: -122.34, accuracy: 9 } });
+      return 42;
+    });
+    setupQueries();
+    resetNativePublishingState();
+    render(<TripMap token="test-token" role="traveler" />);
+    await waitFor(() => expect(getTravelerMarker()).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: /sharing live location/i }));
+    await waitFor(() => expect(["starting", "live"]).toContain(getTravelerMarker()?.dataset.status));
+
+    act(() => setNativePublishingState({ phase: "offline" }));
+    await waitFor(() => expect(getTravelerMarker()?.dataset.status).toBe("trouble"));
+    act(() => setNativePublishingState({ confirmedCount: getConfirmed() + 1 }));
+    expect(getTravelerMarker()?.querySelector(".traveler-location-ripple")).toBeNull();
+    resetNativePublishingState();
   });
 
   it("opens native settings on Live opt-in after a passive foreground GPS denial", async () => {

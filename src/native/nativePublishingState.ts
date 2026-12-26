@@ -16,6 +16,8 @@ export type NativePublishingState = {
   breadcrumbQueueDepth: number;
   capacityReached: boolean;
   completedDrainCount: number | null;
+  /** Server-confirmed current-location uploads since launch; only ever counts up. */
+  confirmedCount: number;
 };
 
 const INITIAL_STATE: NativePublishingState = {
@@ -24,6 +26,7 @@ const INITIAL_STATE: NativePublishingState = {
   breadcrumbQueueDepth: 0,
   capacityReached: false,
   completedDrainCount: null,
+  confirmedCount: 0,
 };
 
 let state = INITIAL_STATE;
@@ -40,7 +43,8 @@ export function setNativePublishingState(next: Partial<NativePublishingState>): 
     updated.queueDepth === state.queueDepth &&
     updated.breadcrumbQueueDepth === state.breadcrumbQueueDepth &&
     updated.capacityReached === state.capacityReached &&
-    updated.completedDrainCount === state.completedDrainCount
+    updated.completedDrainCount === state.completedDrainCount &&
+    updated.confirmedCount === state.confirmedCount
   ) {
     return;
   }
@@ -53,7 +57,8 @@ export function clearCompletedNativeDrain(): void {
 }
 
 export function resetNativePublishingState(): void {
-  state = INITIAL_STATE;
+  // The confirmation counter survives a reset so a consumer never sees it go backwards.
+  state = { ...INITIAL_STATE, confirmedCount: state.confirmedCount };
   listeners.forEach((listener) => listener());
 }
 

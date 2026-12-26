@@ -44,6 +44,7 @@ vi.mock("@capacitor/core", () => ({
 }));
 
 import { nativeLocationManager } from "./nativeLocationManager";
+import { getNativePublishingState, resetNativePublishingState } from "./nativePublishingState";
 
 describe("nativeLocationManager", () => {
   beforeEach(() => {
@@ -444,5 +445,34 @@ describe("nativeLocationManager", () => {
     await expect(nativeLocationManager.clearRouteRecord({ tripId: "trip-a", startMs: 1, endExclusiveMs: 2 }))
       .rejects.toThrow("UNIMPLEMENTED");
     expect(mocks.adaptiveClearRouteRecord).toHaveBeenCalledWith({ tripId: "trip-a", startMs: 1, endExclusiveMs: 2 });
+  });
+
+  describe("confirmed delivery count", () => {
+    const send = (event: Record<string, unknown>) => {
+      // @ts-expect-error accessing private for test
+      nativeLocationManager.applyAdaptiveState(event);
+    };
+    beforeEach(() => resetNativePublishingState());
+
+    it("counts only acks whose currentLocationConfirmed is exactly true", () => {
+      const start = getNativePublishingState().confirmedCount;
+      send({ action: "gps:native-publish:ack", details: { currentLocationConfirmed: true } });
+      expect(getNativePublishingState().confirmedCount).toBe(start + 1);
+      send({ action: "gps:native-publish:ack", details: { currentLocationConfirmed: false } });
+      send({ action: "gps:native-publish:ack", details: { currentLocationConfirmed: "true" } });
+      send({ action: "gps:native-publish:ack", details: {} });
+      send({ action: "gps:native-publish:ack" });
+      send({ action: "gps:native-publish:parked", details: { currentLocationConfirmed: true } });
+      expect(getNativePublishingState().confirmedCount).toBe(start + 1);
+    });
+
+    it("counts each of several confirmations and survives a reset", () => {
+      send({ action: "gps:native-publish:ack", details: { currentLocationConfirmed: true } });
+      send({ action: "gps:native-publish:ack", details: { currentLocationConfirmed: true } });
+      const count = getNativePublishingState().confirmedCount;
+      expect(count).toBeGreaterThanOrEqual(2);
+      resetNativePublishingState();
+      expect(getNativePublishingState().confirmedCount).toBe(count);
+    });
   });
 });

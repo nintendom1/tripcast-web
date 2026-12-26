@@ -6,6 +6,7 @@ import type {
 } from "@capgo/background-geolocation";
 import { debugLoggerFor } from "../debug/useDebugLogger";
 import {
+  getNativePublishingState,
   resetNativePublishingState,
   setNativePublishingState,
   type NativePublishingPhase,
@@ -767,6 +768,9 @@ class NativeLocationManager {
           ? { completedDrainCount: event.completedDrainCount }
           : {}),
       });
+    }
+    if (event.action === "gps:native-publish:ack" && event.details?.currentLocationConfirmed === true) {
+      setNativePublishingState({ confirmedCount: getNativePublishingState().confirmedCount + 1 });
     }
     if (event.action) {
       log.logGps(event.action, event.details ?? {}, event.level === "error" ? "error" : event.level === "warn" ? "warn" : undefined);
