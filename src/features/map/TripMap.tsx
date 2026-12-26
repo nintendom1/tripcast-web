@@ -116,6 +116,13 @@ import { announcePaneOpened, subscribePaneOpened } from "../trips/paneExclusion"
 import { isBusyFor, type AgentOpenRequest } from "../agents/followQueue";
 import { useIsBusy } from "../agents/useIsBusy";
 import { useNativeTrackingState } from "../../native/nativeTrackingState";
+import {
+  accuracyCircleColor,
+  followerDotStatus,
+  travelerDotStatus,
+  useFlagColor,
+  useRippleCount,
+} from "./travelerDotStatus";
 import { useNativeReadinessState } from "../../native/nativeReadinessState";
 import { usePendingTrail, type LocalTrailPoint } from "./usePendingTrail";
 import {
@@ -591,7 +598,6 @@ export default function TripMap({
   const canWrite = role === "traveler";
   const { resolvedMapBase, resolvedTheme } = useTheme();
   const routeLineColor = resolvedTheme === "constellation" ? "#ffd86a" : "#444444";
-  const gpsPulseColor = resolvedTheme === "constellation" ? "#ffb84a" : "#7a9cdc";
   const sheetPersonalities = useSheetPersonalities();
   const FUNDS_PERSONALITY = sheetPersonalities.funds;
   const mapStyleResolution = useMemo(() => getMapStyleResolution(resolvedMapBase), [resolvedMapBase]);
@@ -722,6 +728,20 @@ export default function TripMap({
   );
   const followerLocationExpired = useFreshUntil(role === "follower" ? storedTravelerLocation : null);
   const followerTravelerLocation = followerLocationExpired ? null : (storedTravelerLocation ?? null);
+  const flagColor = useFlagColor();
+  const dotStatus = role === "traveler"
+    ? travelerDotStatus({
+        isSharing: isLocationSharing,
+        phase: nativePublishingState.phase,
+        captureReadiness: nativeReadinessState.captureReadiness,
+      })
+    : followerDotStatus(followerTravelerLocation !== null);
+  // Traveler: native server confirmations (browser sharing has none, so no ripple). Follower: a newer freshUntil,
+  // but not while parked.
+  const dotRippleCount = useRippleCount(
+    role === "traveler" ? nativePublishingState.confirmedCount : followerTravelerLocation?.freshUntil,
+    dotStatus === "live" && !(role === "follower" && followerTravelerLocation?.parkedAt !== undefined),
+  );
   // The JS publisher reads these two (whether it may record trail samples, and its sampler's last point), so they are
   // the shared current trip's, never the viewed trip's: its id is explicit while known (untagged as before otherwise).
   const publisherTripArgs = currentTrip ? { token, tripId: currentTrip.tripId } : { token };
@@ -4820,17 +4840,12 @@ export default function TripMap({
             : followerTravelerLocation
         }
         isVisible={role === "traveler" || (followerTravelerLocation?.isSharing ?? false)}
-        color={
-          role === "traveler"
-            ? (isLocationSharing ? gpsPulseColor : "#102a43")
-            : gpsPulseColor
-        }
+        color={accuracyCircleColor(dotStatus, flagColor)}
       />
       <TravelerLocationMarker
         map={mapInstance}
-        isPulsing={
-          role === "traveler" ? isLocationSharing : followerTravelerLocation !== null
-        }
+        status={dotStatus}
+        rippleCount={dotRippleCount}
         position={
           role === "traveler"
             ? (showsLiveTraveler ? livePosition : null)

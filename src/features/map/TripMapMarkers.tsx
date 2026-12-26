@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import maplibregl, { Marker } from "maplibre-gl";
 import type { CheckpointMapPin } from "../../convex/tripcastApi";
 import { circlePolygon } from "./circlePolygon";
+import type { TravelerDotStatus } from "./travelerDotStatus";
 
 export function CheckpointMarkers({
   map,
@@ -288,67 +289,92 @@ export function ReplayFocusMarker({
   return null;
 }
 
+const CAPTION_CSS =
+  "position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--bg-card);color:var(--ink-1);font-size:11px;font-weight:600;box-shadow:var(--shadow-card);pointer-events:none;";
+
 export function TravelerLocationMarker({
   map,
   position,
-  isPulsing,
+  status,
+  rippleCount = 0,
   caption = null,
 }: {
   map: maplibregl.Map | null;
   position: { lat: number; lon: number } | null;
-  isPulsing?: boolean;
+  status: TravelerDotStatus;
+  /** Each increase plays one ripple; the value present at mount does not. */
+  rippleCount?: number;
   caption?: string | null;
 }) {
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const hasPosition = position !== null;
+  const lat = position?.lat;
+  const lon = position?.lon;
 
+  // Create once per map/position-presence; remove only when the position goes
+  // away, the map changes, or on unmount. Moves and updates reuse the element.
   useEffect(() => {
-    if (!map) return;
-
-    if (!position) {
-      markerRef.current?.remove();
-      markerRef.current = null;
-      return;
-    }
-
-    const markerClassName = isPulsing
-      ? "traveler-location-marker traveler-location-marker--pulsing"
-      : "traveler-location-marker";
-
-    if (markerRef.current) {
-      markerRef.current.setLngLat([position.lon, position.lat]);
-      markerRef.current.getElement().className = markerClassName;
-    } else {
-      const el = document.createElement("div");
-      el.className = markerClassName;
-
-      const ring = document.createElement("div");
-      ring.className = "traveler-location-ring";
-
-      const dot = document.createElement("div");
-      dot.className = "traveler-location-dot";
-
-      el.appendChild(ring);
-      el.appendChild(dot);
-
-      if (caption) {
-        const label = document.createElement("div");
-        label.dataset.travelerParkedCaption = "";
-        label.textContent = caption;
-        label.style.cssText =
-          "position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;white-space:nowrap;padding:2px 8px;border-radius:999px;background:var(--bg-card);color:var(--ink-1);font-size:11px;font-weight:600;box-shadow:var(--shadow-card);pointer-events:none;";
-        el.appendChild(label);
-      }
-
-      markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
-        .setLngLat([position.lon, position.lat])
-        .addTo(map);
-    }
-
+    if (!map || !hasPosition) return;
+    const el = document.createElement("div");
+    el.className = "traveler-location-marker";
+    el.dataset.status = "off";
+    const ring = document.createElement("div");
+    ring.className = "traveler-location-ring";
+    const dot = document.createElement("div");
+    dot.className = "traveler-location-dot";
+    el.appendChild(ring);
+    el.appendChild(dot);
+    markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([lon ?? 0, lat ?? 0])
+      .addTo(map);
     return () => {
       markerRef.current?.remove();
       markerRef.current = null;
     };
-  }, [map, position, isPulsing, caption]);
+    // lat/lon only seed the first placement; the move effect below follows them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, hasPosition]);
+
+  useEffect(() => {
+    if (lat === undefined || lon === undefined) return;
+    markerRef.current?.setLngLat([lon, lat]);
+  }, [lat, lon, map, hasPosition]);
+
+  useEffect(() => {
+    const el = markerRef.current?.getElement();
+    if (!el) return;
+    el.dataset.status = status;
+    let label = el.querySelector<HTMLElement>("[data-traveler-parked-caption]");
+    if (!caption) {
+      label?.remove();
+      return;
+    }
+    if (!label) {
+      label = document.createElement("div");
+      label.dataset.travelerParkedCaption = "";
+      label.style.cssText = CAPTION_CSS;
+      el.appendChild(label);
+    }
+    label.textContent = caption;
+  }, [status, caption, map, hasPosition]);
+
+  const shownRippleRef = useRef(rippleCount);
+  useEffect(() => {
+    const el = markerRef.current?.getElement();
+    if (rippleCount <= shownRippleRef.current) {
+      shownRippleRef.current = rippleCount;
+      return;
+    }
+    shownRippleRef.current = rippleCount;
+    if (!el) return;
+    const ripple = document.createElement("div");
+    ripple.className = "traveler-location-ripple";
+    const done = () => ripple.remove();
+    ripple.addEventListener("animationend", done, { once: true });
+    // Fallback for when the animation never runs (calm mode, reduced motion): leave no ring behind.
+    window.setTimeout(done, 1800);
+    el.insertBefore(ripple, el.querySelector(".traveler-location-dot"));
+  }, [rippleCount, map, hasPosition]);
 
   return null;
 }
