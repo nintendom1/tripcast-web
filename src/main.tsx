@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./App";
+import { startInlineHeaderMemory } from "./features/display/displayLayout";
 import { MusicProvider } from "./providers/MusicProvider";
 import { ReadingSpeedProvider } from "./providers/ReadingSpeedProvider";
 import "./styles.css";
@@ -15,6 +16,8 @@ try {
 } catch {
   // Obsolete speed-calibration state is best-effort cleanup.
 }
+
+startInlineHeaderMemory();
 
 // Register the basemap tile-cache Service Worker on the web build only (not the
 // Capacitor native build, and not in dev where it would fight HMR). Scoped to

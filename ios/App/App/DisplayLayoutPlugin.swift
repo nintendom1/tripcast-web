@@ -26,6 +26,7 @@ struct DisplayLayoutInputs: Equatable {
     var foldRect: DisplayLayoutRect?
     var verticalBarEdge: String?
     var safeInsets: DisplayLayoutInsets?
+    var topBarInsets: DisplayLayoutInsets?
     /// Window wider than tall. Only used to guess the fold orientation while a partial hinge has no fold rect yet.
     var windowIsLandscape = false
 }
@@ -38,6 +39,7 @@ struct DisplayLayoutState: Equatable {
     var foldRect: DisplayLayoutRect?
     var verticalBarEdge: String?
     var safeInsets: DisplayLayoutInsets?
+    var topBarInsets: DisplayLayoutInsets?
 
     /// Pose mapping. Apple exposes no pose value, only hinge status, angle and the "division" reserved region.
     ///   status closed                         -> "closed" (outer display in use)
@@ -75,6 +77,7 @@ struct DisplayLayoutState: Equatable {
         foldRect = input.foldRect
         verticalBarEdge = input.verticalBarEdge
         safeInsets = input.safeInsets
+        topBarInsets = input.topBarInsets
         pose = DisplayLayoutState.pose(
             status: input.hingeStatus, foldRect: input.foldRect, windowIsLandscape: input.windowIsLandscape
         )
@@ -92,11 +95,11 @@ struct DisplayLayoutState: Equatable {
             "foldRect": foldRect.map(rect) as Any? ?? NSNull(),
             "verticalBarEdge": verticalBarEdge as Any? ?? NSNull()
         ]
-        if let i = safeInsets {
-            out["safeInsets"] = ["top": i.top, "right": i.right, "bottom": i.bottom, "left": i.left]
-        } else {
-            out["safeInsets"] = NSNull()
+        func insets(_ i: DisplayLayoutInsets) -> [String: Any] {
+            ["top": i.top, "right": i.right, "bottom": i.bottom, "left": i.left]
         }
+        out["safeInsets"] = safeInsets.map(insets) as Any? ?? NSNull()
+        out["topBarInsets"] = topBarInsets.map(insets) as Any? ?? NSNull()
         return out
     }
 }
@@ -272,6 +275,12 @@ public final class DisplayLayoutPlugin: CAPPlugin, CAPBridgedPlugin {
         if #available(iOS 27.1, *) {
             input.hingeStatus = hingeStatus
             input.hingeAngleRadians = hingeAngleRadians
+            // Where UIKit would put a 44 pt top bar: the insets keep it clear of the status cluster.
+            let bar = (webView.superview ?? view).edgeInsets(for: .bar(onEdge: UIRectEdge.top, extent: 44))
+            input.topBarInsets = DisplayLayoutInsets(
+                top: Double(bar.top), right: Double(bar.right),
+                bottom: Double(bar.bottom), left: Double(bar.left)
+            )
             if hingeStatus == "partial",
                let region = webView.reservedRegions(kind: .division).first(where: { $0.isActive }) {
                 let f = region.frame

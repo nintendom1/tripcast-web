@@ -117,6 +117,7 @@ export function TripTicker({
   if (!message) {
     return (
       <div
+        data-trip-ticker=""
         aria-hidden="true"
         className={cn("relative h-[22px] bg-[var(--bg-paper)] z-[1]", className)}
       />
@@ -129,6 +130,7 @@ export function TripTicker({
   return (
     <div
       ref={containerRef}
+      data-trip-ticker=""
       className={cn(
         "relative flex h-[22px] items-center overflow-hidden bg-[var(--bg-paper)] z-[1]",
         tone.strip,

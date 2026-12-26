@@ -985,7 +985,10 @@ function ConnectedApp() {
       <CalmChip />
       <FoldBand />
       <TravelerThemeBridge token={session.token} role={role} />
-      <div className={isPickerActive ? "invisible pointer-events-none h-0 overflow-hidden" : undefined}>
+      <div
+        data-header-stack=""
+        className={isPickerActive ? "invisible pointer-events-none h-0 overflow-hidden" : undefined}
+      >
         <TopBar
           // One mount per session: the trip chip's switch announcer never carries one account's epoch to the next.
           key={session.token}
